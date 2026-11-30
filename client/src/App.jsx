@@ -1,122 +1,233 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from "react";
+import GameCard from "./components/GameCard";
+import MatchupPage from "./components/MatchupPage";
+import Login from "./pages/Login";
+import "./App.css";
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  // Track the selected page
+  const [selectedPage, setSelectedPage] = useState("dashboard");
+
+  // Store the NFL teams returned by the backend
+  const [teams, setTeams] = useState([]);
+
+  // Track API loading and errors
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Store the NFL games retreived from the backend
+  const [games, setGames] = useState([]);
+
+  // Track loading status for NFL games
+  const [gamesLoading, setGamesLoading] = useState(true);
+
+  //Store errors if the API request fails
+  const [gamesError, setGamesError] = useState("");
+
+  // Store the game that the user clicks on
+  const [selectedGame, setSelectedGame] = useState(null);
+
+  // Store the user's favorite NFL team
+  const [favoriteTeam, setFavoriteTeam] = useState("");
+
+  // Store the logged-in user
+  const [user, setUser] = useState(null);
+
+  // Store the authentication token
+  const [token, setToken] = useState(null);
+
+  // Handle successful login
+  function handleLogin(loggedInUser, authToken) {
+    setUser(loggedInUser);
+    setToken(authToken);
+    setSelectedPage("dashboard");
+  }
+
+
+
+  // Request NFL teams when the component loads
+  useEffect(() => {
+    async function loadTeams() {
+      try {
+        const response = await fetch("/api/teams");
+
+        if (!response.ok) {
+          throw new Error("Failed to retrieve NFL teams");
+        }
+
+        const data = await response.json();
+        setTeams(data);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadTeams();
+  }, []);
+
+  // Fetch Week 12 NFL matchups from our Express backend
+  useEffect(() => {
+    async function loadGames() {
+      try {
+        const response = await fetch(
+          "/api/matchups?season=2026&week=12"
+        );
+
+        // Check if the request succeeded
+        if (!response.ok) {
+          throw new Error("Failed to load NFL games");
+        }
+
+        // Convert the JSON response into JavaScript data
+        const data = await response.json();
+
+        // Store the games in React state
+        setGames(data);
+
+      } catch (err) {
+        setGamesError(err.message);
+
+      } finally {
+        setGamesLoading(false);
+      }
+    }
+
+    loadGames();
+  }, []);
+  // Put games involving the favorite team first
+  const sortedGames = [...games].sort((a, b) => {
+    const aFavorite =
+      a.homeTeam?.externalId === favoriteTeam ||
+      a.awayTeam?.externalId === favoriteTeam;
+
+    const bFavorite =
+      b.homeTeam?.externalId === favoriteTeam ||
+      b.awayTeam?.externalId === favoriteTeam;
+
+    return Number(bFavorite) - Number(aFavorite);
+  });
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="app">
+      {/* Application header */}
+      <header>
+        <h1>🏈 Ball Knowledge Bulletin</h1>
+        
+        {user && (
+          <p>Welcome, {user.username}!</p>
+        )}
 
-      <div className="ticks"></div>
+        <nav>
+          <button onClick={() => setSelectedPage("dashboard")}>
+            Dashboard
+          </button>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+          <button onClick={() => setSelectedPage("teams")}>
+            NFL Teams
+          </button>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+          <button onClick={() => setSelectedPage("login")}>
+            Login
+          </button>
+        </nav>
+      </header>
+
+      <main>
+
+        {/* Dashboard page */}
+        {selectedPage === "dashboard" && (
+          <section>
+            <h2>NFL Dashboard</h2>
+
+            {/* Favorite NFL team selection */}
+            <div className="favorite-team-selector">
+              <label htmlFor="favorite-team">
+                Choose your favorite NFL team:
+              </label>
+
+              <select
+                id="favorite-team"
+                value={favoriteTeam}
+                onChange={(event) => setFavoriteTeam(event.target.value)}
+              >
+                <option value="">Select a team</option>
+
+                {teams.map((team) => (
+                  <option
+                    key={team.externalId}
+                    value={team.externalId}
+                  >
+                    {team.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p>Week 12 — 2026 NFL Season</p>
+
+            {/* Loading state */}
+            {gamesLoading && <p>Loading games...</p>}
+
+            {/* Error state */}
+            {gamesError && (
+              <p role="alert">{gamesError}</p>
+            )}
+
+
+            {/* Display NFL games */}
+            {!gamesLoading && !gamesError && (
+              <div className="games-grid">
+                {sortedGames.map((game) => (
+                  <GameCard
+                    key={game.externalId}
+                    game={game}
+                    onSelect={(game) => {
+                      setSelectedGame(game);
+                      setSelectedPage("matchup");
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+        )}
+
+        {/* Individual NFL matchup page */}
+        {selectedPage === "matchup" && selectedGame && (
+          <MatchupPage
+            game={selectedGame}
+            onBack={() => setSelectedPage("dashboard")}
+          />
+        )}
+
+        {/* NFL Teams page */}
+        {selectedPage === "teams" && (
+          <section>
+            <h2>NFL Teams</h2>
+
+            {loading && <p>Loading teams...</p>}
+
+            {error && <p role="alert">{error}</p>}
+
+            {!loading && !error && (
+              <ul>
+                {teams.map((team) => (
+                  <li key={team.externalId}>
+                    {team.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {selectedPage === "login" && (
+          <Login onLogin={handleLogin} />
+        )}
+      </main>
+    </div>
+  );
 }
-
-export default App
