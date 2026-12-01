@@ -287,3 +287,18 @@ li {
 .login-page [role="alert"] {
   color: #b91c1c;
 }
+
+/* NFL week selector */
+.week-selector {
+  margin: 20px auto;
+  text-align: center;
+}
+
+.week-selector select {
+  padding: 10px;
+  margin-left: 8px;
+  border: 1px solid #aaa;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}

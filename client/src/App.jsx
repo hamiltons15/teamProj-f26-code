@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import GameCard from "./components/GameCard";
 import MatchupPage from "./components/MatchupPage";
 import Login from "./pages/Login";
+import Register from "./pages/Register";
 import "./App.css";
 
 export default function App() {
@@ -30,6 +31,10 @@ export default function App() {
   // Store the user's favorite NFL team
   const [favoriteTeam, setFavoriteTeam] = useState("");
 
+  // Store which NFL week the user wants to view
+  const [selectedWeek, setSelectedWeek] = useState(12);
+
+
   // Store the logged-in user
   const [user, setUser] = useState(null);
 
@@ -41,6 +46,18 @@ export default function App() {
     setUser(loggedInUser);
     setToken(authToken);
     setSelectedPage("dashboard");
+  }
+
+  // Log out the current user
+  function handleLogout() {
+    // Clear the logged-in user's information
+    setUser(null);
+
+    // Clear the authentication token
+    setToken(null);
+
+    // Return to the login page
+    setSelectedPage("login");
   }
 
 
@@ -67,35 +84,53 @@ export default function App() {
     loadTeams();
   }, []);
 
-  // Fetch Week 12 NFL matchups from our Express backend
+  // Fetch NFL games whenever the selected week changes
   useEffect(() => {
+    let cancelled = false;
+
     async function loadGames() {
+      // Reset loading state when changing weeks
+      setGamesLoading(true);
+      setGamesError("");
+      setGames([]);
+
       try {
         const response = await fetch(
-          "/api/matchups?season=2026&week=12"
+          `/api/matchups?season=2026&week=${selectedWeek}`
         );
 
-        // Check if the request succeeded
         if (!response.ok) {
           throw new Error("Failed to load NFL games");
         }
 
-        // Convert the JSON response into JavaScript data
         const data = await response.json();
 
-        // Store the games in React state
-        setGames(data);
+        if (!Array.isArray(data)) {
+          throw new Error("Invalid NFL matchup data");
+        }
+
+        if (!cancelled) {
+          setGames(data);
+        }
 
       } catch (err) {
-        setGamesError(err.message);
+        if (!cancelled) {
+          setGamesError(err.message);
+        }
 
       } finally {
-        setGamesLoading(false);
+        if (!cancelled) {
+          setGamesLoading(false);
+        }
       }
     }
 
     loadGames();
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedWeek]);
   // Put games involving the favorite team first
   const sortedGames = [...games].sort((a, b) => {
     const aFavorite =
@@ -114,7 +149,7 @@ export default function App() {
       {/* Application header */}
       <header>
         <h1>🏈 Ball Knowledge Bulletin</h1>
-        
+
         {user && (
           <p>Welcome, {user.username}!</p>
         )}
@@ -128,9 +163,30 @@ export default function App() {
             NFL Teams
           </button>
 
-          <button onClick={() => setSelectedPage("login")}>
-            Login
-          </button>
+          {/* Show Login and Register when logged out */}
+          {!user && (
+            <>
+              <button onClick={() => setSelectedPage("login")}>
+                Login
+              </button>
+
+              <button onClick={() => setSelectedPage("register")}>
+                Register
+              </button>
+            </>
+          )}
+
+          {/* Show username and Logout when logged in */}
+          {user && (
+            <>
+              <span>Welcome, {user.username}! </span>
+
+              <button onClick={handleLogout}>
+                Logout
+              </button>
+            </>
+          )}
+          
         </nav>
       </header>
 
@@ -165,7 +221,28 @@ export default function App() {
               </select>
             </div>
 
-            <p>Week 12 — 2026 NFL Season</p>
+            {/* NFL week selection */}
+            <div className="week-selector">
+              <label htmlFor="nfl-week">
+                Select NFL Week:
+              </label>
+
+              <select
+                id="nfl-week"
+                value={selectedWeek}
+                onChange={(event) =>
+                  setSelectedWeek(Number(event.target.value))
+                }
+              >
+                {Array.from({ length: 18 }, (_, index) => (
+                  <option key={index + 1} value={index + 1}>
+                    Week {index + 1}
+                  </option>
+                ))}
+              </select>
+
+              <p>2026 NFL Season</p>
+            </div>
 
             {/* Loading state */}
             {gamesLoading && <p>Loading games...</p>}
@@ -175,6 +252,10 @@ export default function App() {
               <p role="alert">{gamesError}</p>
             )}
 
+            {/* Display a message when no games are available */}
+            {!gamesLoading && !gamesError && games.length === 0 && (
+              <p>No games available for Week {selectedWeek}.</p>
+            )}
 
             {/* Display NFL games */}
             {!gamesLoading && !gamesError && (
@@ -224,8 +305,14 @@ export default function App() {
           </section>
         )}
 
+        {/* Login page */}
         {selectedPage === "login" && (
           <Login onLogin={handleLogin} />
+        )}
+
+        {/* Registration page */}
+        {selectedPage === "register" && (
+          <Register onRegister={handleLogin} />
         )}
       </main>
     </div>
