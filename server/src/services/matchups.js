@@ -2,6 +2,8 @@ import { Team } from "../models/Team.js"
 import { Matchup } from "../models/Matchup.js"
 import { fetchMatchups } from "../sports/espn.js"
 import { League } from "../domain/League.js"
+import { MatchupStatus } from "../domain/MatchupStatus.js"
+import { LiveWindow } from "../domain/LiveWindow.js"
 
 const FIRST_WEEK = 1
 const REGULAR_SEASON_WEEKS = 18
@@ -52,4 +54,24 @@ export async function syncSeason(season) {
         total += await syncMatchups(season, week)
     }
     return total
+}
+
+export async function findLiveWeek(now = new Date())
+{
+    const matchup = await Matchup.findOne
+    (
+        {
+            status : { $ne : MatchupStatus.FINAL },
+            startTime : 
+            {
+                $lte : new Date(now.getTime() + LiveWindow.PREGAME_MS),
+                $gte : new Date(now.getTime() - LiveWindow.MAX_GAME_LENGTH_MS)
+            }
+        },
+        { season : 1, week : 1}
+    )
+
+    return matchup 
+        ? { season : matchup.season, week : matchup.week } 
+        : null
 }
