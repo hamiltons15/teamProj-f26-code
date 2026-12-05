@@ -1,6 +1,7 @@
 import { syncTeams } from "./teams.js"
 import { syncMatchups, syncSeason, findLiveWeek } from "./matchups.js"
 import { LiveWindow } from "../domain/LiveWindow.js"
+import { notifyScoreUpdates } from "../realtime/scoreStream.js"
 
 // MS in a day, therefore the sync will happen daily.
 const SYNCHRONIZATION_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -28,8 +29,10 @@ export function startSportsSync(season)
             const live = await findLiveWeek()
             if(!live) return
 
-            const matchups = await syncMatchups(live.season, live.week)
-            console.log(`Real-time sync complete: week ${live.week}, ${matchups} matchups`)
+            // When syncing, pay attention to changes in score as well as how many changes in score
+            const { count, changed } = await syncMatchups(live.season, live.week)
+            console.log(`Real-time sync complete: week ${live.week}, ${count} matchups, ${changed} changed`)
+            if(changed > 0) notifyScoreUpdates( { season : live.season, week : live.week })
         }
         catch (error)
         {

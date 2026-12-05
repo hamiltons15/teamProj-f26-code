@@ -131,6 +131,39 @@ export default function App() {
       cancelled = true;
     };
   }, [selectedWeek]);
+  // Refresh the present week's games whenever the server reports to the client a score change
+  useEffect( () => 
+    {
+      const scoreStream = new EventSource("/api/matchups/stream");
+
+      scoreStream.onmessage = async (event) => 
+      {
+        const update = JSON.parse(event.data);
+        if (update.week !== selectedWeek) return;
+
+        try
+        {
+          const response = await fetch(
+            `/api/matchups?season=2026&week=${selectedWeek}`
+          )
+
+          if(!response.ok) return
+
+          const data = await response.json();
+
+          if(Array.isArray(data)) setGames(data)
+
+        }
+        catch
+        {
+          // Keep showing previous scores if a refresh fails, i.e. we don't want to blow away old scores in this case.
+        }
+      }
+
+      return () => scoreStream.close()
+    },
+    [selectedWeek]
+  )
   // Put games involving the favorite team first
   const sortedGames = [...games].sort((a, b) => {
     const aFavorite =

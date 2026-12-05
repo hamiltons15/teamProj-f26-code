@@ -43,15 +43,18 @@ export async function syncMatchups(season, week)
                 }
             }
         ))
-    await Matchup.bulkWrite(operations)
-    return operations.length
+    const result = await Matchup.bulkWrite(operations)
+    return{
+        count : operations.length,
+        changed : result.modifiedCount + result.upsertedCount
+    }
 }
 
 export async function syncSeason(season) {
     let total = 0
     for (let week = FIRST_WEEK; week <= REGULAR_SEASON_WEEKS; week++)
     {
-        total += await syncMatchups(season, week)
+        total += (await syncMatchups(season, week)).count
     }
     return total
 }
