@@ -32,8 +32,10 @@ export default function App() {
   const [favoriteTeam, setFavoriteTeam] = useState("");
 
   // Store which NFL week the user wants to view
-  const [selectedWeek, setSelectedWeek] = useState(12);
+  const [selectedWeek, setSelectedWeek] = useState(null);
 
+  // The Present NFL Season, provided by the server
+  const [season, setSeason] = useState(null);
 
   // Store the logged-in user
   const [user, setUser] = useState(null);
@@ -84,8 +86,35 @@ export default function App() {
     loadTeams();
   }, []);
 
+  // Ask the server for the present season and week when the dashboard loads
+  useEffect (() =>
+    {
+      async function loadCurrentWeek()
+      {
+        try
+        {
+          const response = await fetch("/api/matchups/current")
+          if(!response.ok) throw new Error("Failed to retrieve the current week")
+
+          const current = await response.json();
+
+          setSeason(current.season)
+          setSelectedWeek(current.week)
+        }
+        catch (err)
+        {
+          setGamesError(err.message)
+        }
+      }
+
+      loadCurrentWeek();
+    },
+    []
+  )
+
   // Fetch NFL games whenever the selected week changes
   useEffect(() => {
+    if (season === null || selectedWeek === null) return;
     let cancelled = false;
 
     async function loadGames() {
@@ -96,7 +125,7 @@ export default function App() {
 
       try {
         const response = await fetch(
-          `/api/matchups?season=2026&week=${selectedWeek}`
+          `/api/matchups?season=${season}&week=${selectedWeek}`
         );
 
         if (!response.ok) {
@@ -130,21 +159,22 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedWeek]);
+  }, [season, selectedWeek]);
   // Refresh the present week's games whenever the server reports to the client a score change
   useEffect( () => 
     {
+      if (season === null || selectedWeek === null) return
       const scoreStream = new EventSource("/api/matchups/stream");
 
       scoreStream.onmessage = async (event) => 
       {
         const update = JSON.parse(event.data);
-        if (update.week !== selectedWeek) return;
+        if (update.season !== season || update.week !== selectedWeek) return;
 
         try
         {
           const response = await fetch(
-            `/api/matchups?season=2026&week=${selectedWeek}`
+            `/api/matchups?season=${season}&week=${selectedWeek}`
           )
 
           if(!response.ok) return
@@ -162,7 +192,7 @@ export default function App() {
 
       return () => scoreStream.close()
     },
-    [selectedWeek]
+    [season, selectedWeek]
   )
   // Put games involving the favorite team first
   const sortedGames = [...games].sort((a, b) => {
@@ -262,7 +292,7 @@ export default function App() {
 
               <select
                 id="nfl-week"
-                value={selectedWeek}
+                value={selectedWeek ?? ""}
                 onChange={(event) =>
                   setSelectedWeek(Number(event.target.value))
                 }
@@ -274,7 +304,7 @@ export default function App() {
                 ))}
               </select>
 
-              <p>2026 NFL Season</p>
+              <p>{season} NFL Season</p>
             </div>
 
             {/* Loading state */}
