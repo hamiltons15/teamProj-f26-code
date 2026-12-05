@@ -1,5 +1,6 @@
 import { syncTeams } from "./teams.js"
-import { syncSeason } from "./matchups.js"
+import { syncMatchups, syncSeason, findLiveWeek } from "./matchups.js"
+import { LiveWindow } from "../domain/LiveWindow.js"
 
 // MS in a day, therefore the sync will happen daily.
 const SYNCHRONIZATION_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -18,6 +19,33 @@ export function startSportsSync(season)
             console.error("Synchronization failed.", error.message)
         }
     }
+
+    // Refresh the current week's scores, but only while a game is live
+    const pollLive = async () => 
+    {
+        try
+        {
+            const live = await findLiveWeek()
+            if(!live) return
+
+            const matchups = await syncMatchups(live.season, live.week)
+            console.log(`Real-time sync complete: week ${live.week}, ${matchups} matchups`)
+        }
+        catch (error)
+        {
+            console.error("Real-time sync failed.", error.message)
+        }
+    }
+
     run()
-    return setInterval(run, SYNCHRONIZATION_INTERVAL_MS)
+    const dailySync = setInterval(run, SYNCHRONIZATION_INTERVAL_MS)
+    const liveSync = setInterval(pollLive, LiveWindow.POLL_INTERVAL_MS)
+
+    return {
+        stop()
+        {
+            clearInterval(dailySync)
+            clearInterval(liveSync)
+        }
+    }
 }
