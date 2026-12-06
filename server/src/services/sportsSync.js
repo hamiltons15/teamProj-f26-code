@@ -31,12 +31,12 @@ export function startSportsSync(season)
 
             // When syncing, pay attention to changes in score as well as how many changes in score
             const { count, changed } = await syncMatchups(live.season, live.week)
-            console.log(`Real-time sync complete: week ${live.week}, ${count} matchups, ${changed} changed`)
+            console.log(`[${new Date().toLocaleTimeString()}] Real-time sync complete: week ${live.week}, ${count} matchups, ${changed} changed`)
             if(changed > 0) notifyScoreUpdates( { season : live.season, week : live.week })
         }
         catch (error)
         {
-            console.error("Real-time sync failed.", error.message)
+            console.error(`[${new Date().toLocaleTimeString()}] Real-time sync failed.`, error.message)
         }
     }
 
