@@ -1,19 +1,6 @@
-<<<<<<< HEAD
 import { useEffect, useState } from 'react'
 import { io } from 'socket.io-client'
 import './App.css'
-
-function getConversationName(conversation, currentUserId) {
-  if (conversation.type === 'group') {
-    return conversation.name
-  }
-
-  const otherParticipant = conversation.participants.find(
-    (participant) => participant._id !== currentUserId
-  )
-
-  return otherParticipant ? otherParticipant.username : 'Unknown User'
-}
 
 function sortMessages(messages) {
   return [...messages].sort((a, b) => {
@@ -29,6 +16,27 @@ function sortMessages(messages) {
   })
 }
 
+function getMatchupName(matchup) {
+  return `${matchup.awayTeam} @ ${matchup.homeTeam}`
+}
+
+function formatMatchupDate(date) {
+  if (!date) {
+    return 'Date TBD'
+  }
+
+  const parsedDate = new Date(date)
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return 'Date TBD'
+  }
+
+  return parsedDate.toLocaleString([], {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  })
+}
+
 function App() {
   const [auth, setAuth] = useState(null)
   const [email, setEmail] = useState('')
@@ -36,15 +44,19 @@ function App() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const [conversations, setConversations] = useState([])
-  const [activeConversationId, setActiveConversationId] = useState('')
+  const [matchups, setMatchups] = useState([])
+  const [activeMatchupId, setActiveMatchupId] = useState('')
   const [messages, setMessages] = useState([])
   const [message, setMessage] = useState('')
   const [messagesLoading, setMessagesLoading] = useState(false)
   const [sending, setSending] = useState(false)
   const [socket, setSocket] = useState(null)
   const [socketConnected, setSocketConnected] = useState(false)
-  
+
+  const activeMatchup = matchups.find(
+    (matchup) => matchup._id === activeMatchupId
+  )
+
   async function handleLogin(event) {
     event.preventDefault()
     setError('')
@@ -65,16 +77,18 @@ function App() {
         throw new Error(data.error || 'Login Failed')
       }
 
-      const conversationsResponse = await fetch('/api/conversations', {
+      const matchupsResponse = await fetch('/api/matchups', {
         headers: {
           Authorization: `Bearer ${data.token}`
         }
       })
 
-      const conversationsData = await conversationsResponse.json()
+      const matchupsData = await matchupsResponse.json()
 
-      if (!conversationsResponse.ok) {
-        throw new Error(conversationsData.error || 'Unable to Load Conversations')
+      if (!matchupsResponse.ok) {
+        throw new Error(
+          matchupsData.error || 'Unable to Load Matchups'
+        )
       }
 
       setAuth({
@@ -82,7 +96,9 @@ function App() {
         user: data.user
       })
 
-      setConversations(conversationsData.conversations)
+      setMatchups(matchupsData.matchups || [])
+      setActiveMatchupId('')
+      setMessages([])
       setPassword('')
     } catch (err) {
       setError(err.message || 'Unable to Connect to the Server')
@@ -122,38 +138,39 @@ function App() {
 
     return () => {
       newSocket.disconnect()
-      setSocket(null)
-      setSocketConnected(false)
     }
   }, [auth])
 
   useEffect(() => {
-    if (!socket || !activeConversationId) {
+    if (!socket || !activeMatchupId) {
       return
     }
 
-    function joinConversation() {
-      console.log('Joining Conversation:', activeConversationId)
+    function joinMatchup() {
+      console.log('Joining Matchup:', activeMatchupId)
 
-      socket.emit('conversation:join', activeConversationId, (response) => {
+      socket.emit('matchup:join', activeMatchupId, (response) => {
         if (response?.error) {
-          console.error('Conversation Join Failed:', response.error)
+          console.error('Matchup Join Failed:', response.error)
           setError(response.error)
         } else {
-          console.log('Successfully Joined Conversation:', response.conversationId)
+          console.log(
+            'Successfully Joined Matchup:',
+            response?.matchupId || activeMatchupId
+          )
         }
       })
     }
 
-    function handleNewMessage(data) {
+    function handleMatchupMessage(data) {
       const incomingMessage = data.message
 
-      const incomingConversationId =
-        incomingMessage.conversation?._id || incomingMessage.conversation
+      const incomingMatchupId =
+        incomingMessage.matchup?._id || incomingMessage.matchup
 
-      if (String(incomingConversationId) !== activeConversationId) {
+      if (String(incomingMatchupId) !== activeMatchupId) {
         return
-      } 
+      }
 
       setMessages((previousMessages) => {
         const alreadyExists = previousMessages.some(
@@ -168,21 +185,21 @@ function App() {
       })
     }
 
-    socket.on('connect', joinConversation)
-    socket.on('message:new', handleNewMessage)
+    socket.on('connect', joinMatchup)
+    socket.on('matchup:message', handleMatchupMessage)
 
     if (socket.connected) {
-      joinConversation()
+      joinMatchup()
     }
 
-  return () => {
-    socket.off('connect', joinConversation)
-    socket.off('message:new', handleNewMessage)
-  }
-}, [socket, activeConversationId])
-  
+    return () => {
+      socket.off('connect', joinMatchup)
+      socket.off('matchup:message', handleMatchupMessage)
+    }
+  }, [socket, activeMatchupId])
+
   useEffect(() => {
-    if (!auth || !activeConversationId) {
+    if (!auth || !activeMatchupId) {
       setMessages([])
       return
     }
@@ -195,8 +212,12 @@ function App() {
 
       try {
         const response = await fetch(
-          `/api/conversations/${activeConversationId}/messages`,
-          { headers: { Authorization: `Bearer ${auth.token}` } }
+          `/api/matchups/${activeMatchupId}/messages`,
+          {
+            headers: {
+              Authorization: `Bearer ${auth.token}`
+            }
+          }
         )
 
         const data = await response.json()
@@ -205,11 +226,13 @@ function App() {
           throw new Error(data.error || 'Unable to Load Messages')
         }
 
-        if (cancelled) return
+        if (cancelled) {
+          return
+        }
 
         if (merge) {
           setMessages((previousMessages) => {
-            const merged = [...data.messages]
+            const merged = [...(data.messages || [])]
 
             for (const item of previousMessages) {
               const alreadyExists = merged.some(
@@ -224,7 +247,7 @@ function App() {
             return sortMessages(merged)
           })
         } else {
-          setMessages(sortMessages(data.messages))
+          setMessages(sortMessages(data.messages || []))
         }
       } catch (err) {
         if (!cancelled) {
@@ -255,22 +278,23 @@ function App() {
         socket.off('connect', handleReconnect)
       }
     }
-  }, [auth, activeConversationId, socket])
+  }, [auth, activeMatchupId, socket])
 
   function handleLogout() {
     setAuth(null)
-    setConversations([])
-    setActiveConversationId('')
+    setMatchups([])
+    setActiveMatchupId('')
     setMessages([])
     setMessage('')
     setError('')
+    setSocket(null)
     setSocketConnected(false)
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
 
-    if (!message.trim() || !activeConversationId || sending) {
+    if (!message.trim() || !activeMatchupId || sending) {
       return
     }
 
@@ -279,7 +303,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `/api/conversations/${activeConversationId}/messages`,
+        `/api/matchups/${activeMatchupId}/messages`,
         {
           method: 'POST',
           headers: {
@@ -320,7 +344,7 @@ function App() {
     return (
       <div className="login-page">
         <form className="login-form" onSubmit={handleLogin}>
-          <h1>Messenger</h1>
+          <h1>Ball Knowledge Bulletin</h1>
           <h2>Sign In</h2>
 
           {error && <p className="error-message">{error}</p>}
@@ -354,7 +378,8 @@ function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Messenger</h1>
+        <h1>Ball Knowledge Bulletin</h1>
+
         <div className="user-controls">
           <span
             className={
@@ -365,6 +390,7 @@ function App() {
           >
             {socketConnected ? 'Connected' : 'Disconnected'}
           </span>
+
           <span>{auth.user.username}</span>
           <button onClick={handleLogout}>Log Out</button>
         </div>
@@ -372,50 +398,65 @@ function App() {
 
       <main className="messenger">
         <aside className="sidebar">
-          <h2>Conversations</h2>
+          <h2>NFL Matchups</h2>
 
           <ul className="conversation-list">
-            {conversations.map((conversation) => (
+            {matchups.map((matchup) => (
               <li
-                key={conversation._id}
+                key={matchup._id}
                 className={
-                  activeConversationId === conversation._id
+                  activeMatchupId === matchup._id
                     ? 'conversation-item active'
                     : 'conversation-item'
                 }
-                onClick={() => setActiveConversationId(conversation._id)}
+                onClick={() => setActiveMatchupId(matchup._id)}
               >
-                {getConversationName(conversation, auth.user.id)}
+                <strong>{getMatchupName(matchup)}</strong>
+                <br />
+                <small>{formatMatchupDate(matchup.scheduledAt)}</small>
+                <br />
+                <small>
+                  Status: {matchup.status || 'Unknown'}
+                </small>
               </li>
             ))}
           </ul>
+
+          {matchups.length === 0 && (
+            <p className="empty-message">
+              No NFL matchups are currently available.
+            </p>
+          )}
         </aside>
 
         <section className="chat-panel">
           <header className="chat-header">
-            {conversations.find(
-              (conversation) => conversation._id === activeConversationId
-            )
-              ? getConversationName(
-                  conversations.find(
-                    (conversation) => conversation._id === activeConversationId
-                  ),
-                  auth.user.id
-                )
-              : 'Select a Conversation'}
+            {activeMatchup ? (
+              <div>
+                <strong>{getMatchupName(activeMatchup)}</strong>
+                <br />
+                <small>
+                  {formatMatchupDate(activeMatchup.scheduledAt)}
+                </small>
+              </div>
+            ) : (
+              'Select an NFL Matchup'
+            )}
           </header>
 
           {error && <p className="error-message">{error}</p>}
 
           <div className="messages">
             {messagesLoading ? (
-              <p className="empty-message">Loading Messages...</p>
-            ) : !activeConversationId ? (
+              <p className="empty-message">Loading Discussion...</p>
+            ) : !activeMatchupId ? (
               <p className="empty-message">
-                Select a Conversation to Start Messaging.
+                Select a matchup to join its discussion.
               </p>
             ) : messages.length === 0 ? (
-              <p className="empty-message">No Messages Yet.</p>
+              <p className="empty-message">
+                No messages yet. Start the discussion!
+              </p>
             ) : (
               messages.map((item) => (
                 <div className="message-item" key={item._id}>
@@ -429,138 +470,28 @@ function App() {
           <form className="message-form" onSubmit={handleSubmit}>
             <input
               type="text"
-              placeholder="Write a Message..."
+              placeholder={
+                activeMatchupId
+                  ? 'Join the discussion...'
+                  : 'Select a matchup first'
+              }
               value={message}
               onChange={(event) => setMessage(event.target.value)}
+              disabled={!activeMatchupId}
             />
 
-            <button type="submit" disabled={sending || !message.trim()}>
+            <button
+              type="submit"
+              disabled={
+                sending || !message.trim() || !activeMatchupId
+              }
+            >
               {sending ? 'Sending...' : 'Send'}
             </button>
           </form>
         </section>
       </main>
     </div>
-=======
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
-
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
->>>>>>> origin/R_Frontend_Proposal
   )
 }
 

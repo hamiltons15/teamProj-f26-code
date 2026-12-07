@@ -1,5 +1,4 @@
 services:
-<<<<<<< HEAD
   mongodb:
     image: mongo:7.0
     container_name: messenger-mongodb
@@ -11,13 +10,3 @@ services:
 
 volumes:
   messenger_mongodb_data:
-=======
-  mongo:
-    image: mongo:8
-    ports:
-      - "127.0.0.1:27017:27017"
-    volumes:
-      - mongo-data:/data/db
-volumes:
-  mongo-data:
->>>>>>> origin/R_Frontend_Proposal

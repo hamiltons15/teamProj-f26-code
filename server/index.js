@@ -1,4 +1,3 @@
-const Matchup = require('./models/Matchup');
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -19,6 +18,7 @@ require('dotenv').config({
 const User = require('./models/User');
 const Conversation = require('./models/Conversation');
 const Message = require('./models/Message');
+const Matchup = require('./models/Matchup');
 const requireAuth = require('./middleware/auth');
 
 const app = express();
@@ -34,6 +34,11 @@ const io = new Server(httpServer, {
 });
 
 io.use((socket, next) => {
+  if (!process.env.JWT_SECRET) {
+    console.error('JWT_SECRET is not configured');
+    return next(new Error('Server Configuration Error'));
+  }
+
   const token = socket.handshake.auth.token;
 
   if (typeof token !== 'string' || token.length === 0) {
@@ -56,7 +61,7 @@ io.use((socket, next) => {
 
 // Connection via Socket.IO
 io.on('connection', (socket) => {
-  console.log(`User ${socket.userId} connected via Socket.IO`);
+  console.log(`User ${socket.userId} Connected via Socket.IO`);
 
   // Joing Matchup Conversation
   socket.on('matchup:join', async (matchupId, callback) => {
@@ -154,7 +159,7 @@ app.post('/api/auth/register', async (req, res) => {
     typeof password !== 'string'
   ) {
     return res.status(400).json({
-      error: 'Username, Email, and Password are all required'
+      error: 'Username, Email, and Password are all Required'
     });
   }
 
@@ -419,6 +424,7 @@ app.post('/api/conversations/group', requireAuth, async (req, res) => {
   }
 });
 
+// Retrieving Conversations
 app.get('/api/conversations', requireAuth, async (req, res) => {
   try {
     const conversations = await Conversation.find({
@@ -427,118 +433,163 @@ app.get('/api/conversations', requireAuth, async (req, res) => {
       .populate('participants', 'username')
       .sort({ updatedAt: -1 });
 
+    // "OK" Status for Conversation List Retrieval
     return res.status(200).json({
       conversations
     });
   } catch (error) {
     console.error('Conversation List Retrieval Failed:', error.message);
 
+    // "INTERNAL SERVER ERROR" Status for Conversation Retrieval
     return res.status(500).json({
       error: 'Unable to Retrieve Conversations'
     });
   }
 });
 
-app.get('/api/conversations/:id/messages', requireAuth, async (req, res) => {
-  const { id } = req.params;
-
-  if (!mongoose.isValidObjectId(id)) {
-    return res.status(400).json({
-      error: 'Invalid Conversation ID'
-    });
-  }
-
+// Retrieving All Available Matchups
+app.get('/api/matchups', requireAuth, async (req, res) => {
   try {
-    const conversation = await Conversation.findOne({
-      _id: id,
-      participants: req.userId
-    });
-
-    if (!conversation) {
-      return res.status(404).json({
-        error: 'Conversation Not Found'
-      });
-    }
-
-    const messages = await Message.find({
-      conversation: conversation._id
-    })
-      .sort({ createdAt: 1, _id: 1 })
-      .populate('sender', 'username');
+    // Declaring Matchups for this Route
+    const matchups = await Matchup.find({})
+      .sort({ scheduledAt: 1 });
 
     return res.status(200).json({
-      messages
+      matchups
     });
   } catch (error) {
-    console.error('Message History Retrieval Failed:', error.message);
+    console.error('Matchup Retrieval Failed:', error.message);
 
     return res.status(500).json({
-      error: 'Unable to Retrieve Message History'
+      error: 'Unable to Retrieve Matchups'
     });
   }
 });
 
-app.post('/api/conversations/:id/messages', requireAuth, async (req, res) => {
-  const { id } = req.params;
-  const { content } = req.body || {};
-
-  if (!mongoose.isValidObjectId(id)) {
+app.get('/api/matchups/:id/messages', requireAuth, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
     return res.status(400).json({
-      error: 'Invalid Conversation ID'
-    });
-  }
-
-  if (
-    typeof content !== 'string' ||
-    content.trim().length === 0 ||
-    content.trim().length > 2000
-  ) {
-    return res.status(400).json({
-      error: 'Message Content Must Be Between 1 and 2000 Characters'
+      error: 'Invalid Matchup ID'
     });
   }
 
   try {
-    const conversation = await Conversation.findOne({
-      _id: id,
-      participants: req.userId
-    });
+    // Finding Requested Matchup
+    const matchup = await Matchup.findById(req.params.id);
 
-    if (!conversation) {
-      return res.status(404).json({
-        error: 'Conversation Not Found'
+      if (!matchup) {
+        return res.status(404).json({
+          error: 'Matchup Not Found'
+        });
+      }
+
+      // Retrieving All Messages associated to this Matchup
+      const messages = await Message.find({
+        matchup: matchup._id
+      })
+        .sort({ createdAt: 1, _id: 1 })
+        .populate('sender', 'username');
+
+      return res.status(200).json({
+        messages
+      });
+
+    // Declaring Associated Matchup Messages could not be Retrieved
+    } catch (error) {
+      console.error('Message Retrieval Failed:', error);
+
+      return res.status(500).json({
+        error: 'Unable to Retrieve Matchup Messages'
+      });
+    }
+  }
+);
+
+app.post('/api/matchups/:id/messages', requireAuth, async (req, res) => {
+
+    const { content } = req.body || {};
+
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        error: 'Invalid Matchup ID'
       });
     }
 
-    const message = await Message.create({
-      conversation: conversation._id,
-      sender: req.userId,
-      content: content.trim()
-    });
+    // Verifying Message Content
+    try {
 
-    await Conversation.updateOne(
-      { _id: conversation._id },
-      { $set: { updatedAt: new Date() } }
-    );
+      // Validating Message Content
+      if (
+        typeof content !== 'string' ||
+        content.trim().length === 0 ||
+        content.trim().length > 2000
+      ) {
 
-    const populatedMessage = await Message.findById(message._id)
-      .populate('sender', 'username');
+        // Failing to Provide Valid Message Content
+        return res.status(400).json({
+          error: 'Invalid Message Content'
+        });
+      }
 
-    io.to(`conversation:${id}`).emit('message:new', {
-      message: populatedMessage
-    });
+      // Finding Requested Matchup
+      const matchup = await Matchup.findById(req.params.id);
 
-    return res.status(201).json({
-      message: populatedMessage
-    });
-  } catch (error) {
-    console.error('Message Creation Failed:', error.message);
+      // Failing to Find Matchup
+      if (!matchup) {
+        return res.status(404).json({
+          error: 'Matchup Not Found'
+        });
+      }
 
-    return res.status(500).json({
-      error: 'Unable to Send Message'
-    });
+      // Checking If Discussion is Open
+      const now = new Date();
+
+      // Determining If a Matchup Room is Open or Closed
+      if (
+        now < matchup.discussionOpensAt ||
+        now >= matchup.discussionClosesAt
+      ) {
+
+        // Matchup Room Closed
+        return res.status(403).json({
+          error: 'This Discussion Is Currently Closed'
+        });
+      }
+
+      // Saving Message to MongoDB
+      const message = await Message.create({
+        matchup: matchup._id,
+        sender: req.userId,
+        content: content.trim()
+      });
+
+      // Retrieving Populated Message
+      const populatedMessage = await Message.findById(message._id)
+        .populate('sender', 'username');
+
+      // Broadcasting Same Message to Matchup's Socket.IO Room
+      io.to(`matchup:${matchup._id}`).emit(
+        'matchup:message',
+        {
+          message: populatedMessage
+        }
+      );
+
+      return res.status(201).json({
+        message: populatedMessage
+      });
+
+    // Failing to Populate a Message
+    } catch (error) {
+      console.error('Message Creation Failed:', error);
+
+      // Failing to Send a Created Message
+      return res.status(500).json({
+        error: 'Unable to Send Message'
+      });
+    }
   }
-});
+);
 
 async function startServer() {
   if (!process.env.MONGODB_URI) {
