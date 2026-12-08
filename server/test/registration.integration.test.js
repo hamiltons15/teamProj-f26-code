@@ -62,13 +62,15 @@ test("registration integration", async (t) => {
         assert.equal(response.status, HttpStatus.CREATED)
         const body = await response.json()
         assert.deepEqual(Object.keys(body).sort(), ["message", "token", "user"])
-        assert.deepEqual(Object.keys(body.user).sort(), ["id", "username"])
+        assert.deepEqual(Object.keys(body.user).sort(), ["favoriteTeam", "id", "username"])
         assert.equal(body.user.username, "alice_1")
+        assert.equal(body.user.favoriteTeam, null)
         assert.equal(verifyToken(body.token).sub, body.user.id)
 
         // Check the stored hash and make sure it is hidden from normal queries
         const stored = await User.findById(body.user.id).select("+passwordHash")
         assert.equal(stored.username, "alice_1")
+        assert.equal(stored.favoriteTeam, null)
         assert.notEqual(stored.passwordHash, password)
         assert.equal(await verifyPassword(password, stored.passwordHash), true)
         assert.equal((await User.findById(body.user.id)).passwordHash, undefined)
