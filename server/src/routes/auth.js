@@ -1,5 +1,7 @@
 import { Router } from "express"
 import { User } from "../models/User.js"
+import { Team } from "../models/Team.js"
+import { League } from "../domain/League.js"
 import { requireAuth } from "../middleware/auth.js"
 import { requireDatabase } from "../middleware/requireDatabase.js"
 import { validateRegistration } from "../domain/validateRegistration.js"
@@ -8,6 +10,17 @@ import { createToken } from "../services/token.js"
 import { HttpStatus } from "../http/status.js"
 
 export const authRouter = Router()
+
+// Resolve the stored team reference to the external identifier used by the client
+async function getFavoriteTeam(user)
+{
+    if(!user.favoriteTeam)
+    {
+        return null
+    }
+    const team = await Team.findOne({ _id : user.favoriteTeam, league : League.NFL }).select("externalId")
+    return team ? team.externalId : null
+}
 
 // Register a new user and return their authentication token
 authRouter.post("/register", requireDatabase, async (request, response) => {
@@ -37,7 +50,7 @@ authRouter.post("/register", requireDatabase, async (request, response) => {
         // Return the user information and token without the password hash
         return response.status(HttpStatus.CREATED).json({
             message : "Account registered successfully.",
-            user : { id : user.id, username : user.username },
+            user : { id : user.id, username : user.username, favoriteTeam : null },
             token
         })
     }
@@ -81,7 +94,7 @@ authRouter.post("/login", requireDatabase, async (request, response) => {
         const token = createToken(user.id)
         return response.status(HttpStatus.OK).json({
             message : "Login successful.",
-            user : { id : user.id, username : user.username },
+            user : { id : user.id, username : user.username, favoriteTeam : await getFavoriteTeam(user) },
             token
         })
     }
@@ -103,7 +116,7 @@ authRouter.get("/me", requireDatabase, requireAuth, async (request, response) =>
         }
 
         return response.status(HttpStatus.OK).json({
-            user : { id : user.id, username : user.username }
+            user : { id : user.id, username : user.username, favoriteTeam : await getFavoriteTeam(user) }
         })
     }
     catch(error)
