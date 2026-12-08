@@ -156,8 +156,11 @@ export default function App() {
         setSessionError("Your session has expired. Please log in again.");
         return;
       }
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
       if (version !== sessionVersion.current) return;
+      if (!data) {
+        throw new Error("Unable to save favorite team. Please try again.");
+      }
       if (!response.ok) {
         throw new Error(data.error || "Unable to save favorite team.");
       }
@@ -165,7 +168,7 @@ export default function App() {
       setFavoriteTeam(data.user.favoriteTeam ?? "");
     } catch (err) {
       if (version === sessionVersion.current) {
-        setFavoriteError(err.message);
+        setFavoriteError(err instanceof TypeError ? "Unable to save favorite team. Please try again." : err.message);
       }
     } finally {
       if (version === sessionVersion.current) setSavingFavorite(false);
