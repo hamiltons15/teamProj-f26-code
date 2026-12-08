@@ -300,6 +300,7 @@ export default function App() {
         {selectedPage === "matchup" && selectedGame && (
           <MatchupPage
             game={selectedGame}
+            token={token}
             onBack={() => setSelectedPage("dashboard")}
           />
         )}
