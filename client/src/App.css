@@ -11,6 +11,7 @@
   &:hover {
     border-color: var(--accent-border);
   }
+
   &:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -42,8 +43,7 @@
     z-index: 1;
     top: 34px;
     height: 28px;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
-      scale(1.4);
+    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg) scale(1.4);
   }
 
   .vite {
@@ -51,8 +51,7 @@
     top: 107px;
     height: 26px;
     width: auto;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
-      scale(0.8);
+    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg) scale(0.8);
   }
 }
 
@@ -75,9 +74,10 @@
   border-top: 1px solid var(--border);
   text-align: left;
 
-  & > div {
+  &>div {
     flex: 1 1 0;
     padding: 32px;
+
     @media (max-width: 1024px) {
       padding: 24px 20px;
     }
@@ -130,6 +130,7 @@
     &:hover {
       box-shadow: var(--shadow);
     }
+
     .button-icon {
       height: 18px;
       width: 18px;
@@ -156,6 +157,7 @@
 #spacer {
   height: 88px;
   border-top: 1px solid var(--border);
+
   @media (max-width: 1024px) {
     height: 48px;
   }
@@ -177,8 +179,164 @@
     left: 0;
     border-left-color: var(--border);
   }
+
   &::after {
     right: 0;
     border-right-color: var(--border);
   }
+}
+
+/* NFL team list */
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  padding: 8xp;
+}
+
+/* NFL games grid */
+.games-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+  padding: 20px;
+}
+
+/* Individual game card */
+.game-card {
+  border: 1px solid #ccc;
+  border-radius: 10px;
+  padding: 20px;
+  background-color: #f8f9fa;
+  color: #222;
+  text-align: left;
+}
+
+.game-card h3 {
+  margin-top: 0;
+}
+
+/* Make game cards interactive */
+.game-card {
+  cursor: pointer;
+}
+
+.game-card:hover {
+  border-color: #646cff;
+  transform: translateY(-2px);
+  transition: 0.2s ease;
+}
+
+.game-card:focus-visible {
+  outline: 3px solid #646cff;
+  outline-offset: 3px;
+}
+
+/* Individual NFL matchup page */
+.matchup-page {
+  max-width: 800px;
+  margin: 30px auto;
+  padding: 20px;
+  text-align: center;
+}
+
+/* Favorite team selection */
+.favorite-team-selector {
+  margin: 20px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 350px;
+}
+
+.favorite-team-selector select {
+  padding: 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+/* Login page */
+.login-page {
+  max-width: 400px;
+  margin: 40px auto;
+  padding: 24px;
+}
+
+.login-page form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.login-page input {
+  padding: 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.login-page button {
+  padding: 12px;
+  cursor: pointer;
+}
+
+.login-page [role="alert"] {
+  color: #b91c1c;
+}
+
+/* NFL week selector */
+.week-selector {
+  margin: 20px auto;
+  text-align: center;
+}
+
+.week-selector select {
+  padding: 10px;
+  margin-left: 8px;
+  border: 1px solid #aaa;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.football-logo {
+  width: 100px;
+  height: 100px;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+.site-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .football-logo {
+    animation: none;
+  }
+}
+
+.game-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.game-card-watermark {
+  position:absolute;
+  width: 50px;
+  height: 50px;
+  right: 12px;
+  bottom: 0.1px;
+  object-fit: contain;
+  opacity: 0.50;
+  pointer-events: none;
+  z-index: 0;
 }
