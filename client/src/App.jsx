@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import GameCard from "./components/GameCard";
 import MatchupPage from "./components/MatchupPage";
 import Login from "./pages/Login";
@@ -49,19 +49,36 @@ export default function App() {
 
   // Store the authentication token
   const [token, setToken] = useState(null);
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(sessionStorage.getItem("bkbToken")));
+  const [savingFavorite, setSavingFavorite] = useState(false);
+  const [favoriteError, setFavoriteError] = useState("");
+  const [sessionError, setSessionError] = useState("");
+  const sessionVersion = useRef(0);
 
   //Control whether the football is animated
   const [isLogoAnimated, setIsLogoAnimated] = useState(false);
 
   // Handle successful login
   function handleLogin(loggedInUser, authToken) {
+    sessionVersion.current += 1;
+    sessionStorage.setItem("bkbToken", authToken);
     setUser(loggedInUser);
     setToken(authToken);
+    setFavoriteTeam(loggedInUser.favoriteTeam ?? "");
+    setSavingFavorite(false);
+    setFavoriteError("");
+    setSessionError("");
     setSelectedPage("dashboard");
   }
 
   // Log out the current user
   function handleLogout() {
+    sessionVersion.current += 1;
+    sessionStorage.removeItem("bkbToken");
+    setFavoriteTeam("");
+    setSavingFavorite(false);
+    setFavoriteError("");
+    setSessionError("");
     // Clear the logged-in user's information
     setUser(null);
 
@@ -73,6 +90,87 @@ export default function App() {
   }
 
 
+
+  // Restore the authenticated user and saved preference after a page refresh
+  useEffect(() => {
+    const savedToken = sessionStorage.getItem("bkbToken");
+    if (!savedToken) return;
+
+    let cancelled = false;
+    async function restoreSession() {
+      try {
+        const response = await fetch("/api/auth/me", {
+          headers: { Authorization: "Bearer " + savedToken },
+        });
+        if (cancelled) return;
+        if (response.status === 401) {
+          sessionStorage.removeItem("bkbToken");
+          setSessionError("Your session has expired. Please log in again.");
+          return;
+        }
+        if (!response.ok) {
+          throw new Error("Unable to restore your session. Refresh to try again or log in.");
+        }
+        const data = await response.json();
+        if (cancelled) return;
+        setUser(data.user);
+        setToken(savedToken);
+        setFavoriteTeam(data.user.favoriteTeam ?? "");
+      } catch (err) {
+        if (!cancelled) setSessionError(err.message);
+      } finally {
+        if (!cancelled) setRestoringSession(false);
+      }
+    }
+    restoreSession();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Save authenticated preferences before updating the dashboard
+  async function handleFavoriteTeamChange(event) {
+    const nextTeam = event.target.value;
+    if (restoringSession || savingFavorite) return;
+    setFavoriteError("");
+
+    // Preserve the existing local-only selection for guests
+    if (!user || !token) {
+      setFavoriteTeam(nextTeam);
+      return;
+    }
+
+    // Ignore responses from an account that has since logged out
+    const version = sessionVersion.current;
+    setSavingFavorite(true);
+    try {
+      const response = await fetch("/api/users/team", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({ favoriteTeam: nextTeam || null }),
+      });
+      if (version !== sessionVersion.current) return;
+      if (response.status === 401) {
+        handleLogout();
+        setSessionError("Your session has expired. Please log in again.");
+        return;
+      }
+      const data = await response.json();
+      if (version !== sessionVersion.current) return;
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to save favorite team.");
+      }
+      setUser(data.user);
+      setFavoriteTeam(data.user.favoriteTeam ?? "");
+    } catch (err) {
+      if (version === sessionVersion.current) {
+        setFavoriteError(err.message);
+      }
+    } finally {
+      if (version === sessionVersion.current) setSavingFavorite(false);
+    }
+  }
 
   // Request NFL teams when the component loads
   useEffect(() => {
@@ -184,7 +282,7 @@ export default function App() {
           </button>
 
           {/* Show Login and Register when logged out */}
-          {!user && (
+          {!user && !restoringSession && (
             <>
               <button onClick={() => setSelectedPage("login")}>
                 Login
@@ -211,6 +309,8 @@ export default function App() {
       </header>
 
       <main>
+        {restoringSession && <p>Restoring session...</p>}
+        {sessionError && <p role="alert">{sessionError}</p>}
 
         {/* Dashboard page */}
         {selectedPage === "dashboard" && (
@@ -226,7 +326,8 @@ export default function App() {
               <select
                 id="favorite-team"
                 value={favoriteTeam}
-                onChange={(event) => setFavoriteTeam(event.target.value)}
+                onChange={handleFavoriteTeamChange}
+                disabled={restoringSession || savingFavorite}
               >
                 <option value="">Select a team</option>
 
@@ -239,6 +340,8 @@ export default function App() {
                   </option>
                 ))}
               </select>
+              {savingFavorite && <p>Saving favorite team...</p>}
+              {favoriteError && <p role="alert">{favoriteError}</p>}
             </div>
 
             {/* NFL week selection */}
