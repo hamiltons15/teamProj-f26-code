@@ -94,7 +94,7 @@ authRouter.post("/login", requireDatabase, async (request, response) => {
         const token = createToken(user.id)
         return response.status(HttpStatus.OK).json({
             message : "Login successful.",
-            user : { id : user.id, username : user.username },
+            user : { id : user.id, username : user.username, favoriteTeam : await getFavoriteTeam(user) },
             token
         })
     }
