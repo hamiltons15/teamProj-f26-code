@@ -38,7 +38,7 @@ usersRouter.put("/team", requireDatabase, requireAuth, async (request, response)
         // Only update the user identified by the verified token
         const user = await User.findByIdAndUpdate(request.userId,
             { $set : { favoriteTeam : team ? team._id : null } },
-            { new : true, runValidators : true })
+            { returnDocument : "after", runValidators : true })
         if(!user)
         {
             return response.status(HttpStatus.UNAUTHORIZED).json({ error : "Authenticated user no longer exists." })
