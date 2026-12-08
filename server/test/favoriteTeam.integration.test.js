@@ -119,6 +119,54 @@ test("favorite team integration", async (t) => {
         assert.equal(String(await saved(other.user.id)), String(first._id))
     })
 
+    await t.test("login and current user return the saved favorite team", async () => {
+        assert.equal((await put({ favoriteTeam : first.externalId })).status, HttpStatus.OK)
+        const login = () => fetch(base + "/api/auth/login", {
+            method : "POST",
+            headers : { "Content-Type" : "application/json" },
+            body : JSON.stringify({ username : account.user.username, password : "ExamplePassword123" })
+        })
+        const me = (token) => fetch(base + "/api/auth/me", {
+            headers : { Authorization : "Bearer " + token }
+        })
+        const response = await login()
+        assert.equal(response.status, HttpStatus.OK)
+        const loggedIn = await response.json()
+        assert.deepEqual(loggedIn.user, { ...account.user, favoriteTeam : first.externalId })
+        for(const token of [account.token, loggedIn.token])
+        {
+            const current = await me(token)
+            assert.equal(current.status, HttpStatus.OK)
+            assert.deepEqual(await current.json(), { user : loggedIn.user })
+        }
+
+        assert.equal((await put({ favoriteTeam : null })).status, HttpStatus.OK)
+        const cleared = await login()
+        assert.equal(cleared.status, HttpStatus.OK)
+        assert.deepEqual((await cleared.json()).user, { ...account.user, favoriteTeam : null })
+        const current = await me(loggedIn.token)
+        assert.equal(current.status, HttpStatus.OK)
+        assert.deepEqual(await current.json(), { user : { ...account.user, favoriteTeam : null } })
+    })
+
+    await t.test("authentication handles a missing referenced team", async () => {
+        await User.updateOne({ _id : account.user.id }, {
+            $set : { favoriteTeam : new mongoose.Types.ObjectId() }
+        })
+        const response = await fetch(base + "/api/auth/me", {
+            headers : { Authorization : "Bearer " + account.token }
+        })
+        assert.equal(response.status, HttpStatus.OK)
+        assert.deepEqual(await response.json(), { user : { ...account.user, favoriteTeam : null } })
+        const login = await fetch(base + "/api/auth/login", {
+            method : "POST",
+            headers : { "Content-Type" : "application/json" },
+            body : JSON.stringify({ username : account.user.username, password : "ExamplePassword123" })
+        })
+        assert.equal(login.status, HttpStatus.OK)
+        assert.deepEqual((await login.json()).user, { ...account.user, favoriteTeam : null })
+    })
+
     await t.test("rejects updates when the database is disconnected", async () => {
         await mongoose.disconnect()
         assert.equal((await put({ favoriteTeam : first.externalId })).status, HttpStatus.SERVICE_UNAVAILABLE)
