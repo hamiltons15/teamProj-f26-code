@@ -4,7 +4,7 @@ import { fetchMatchups } from "../sports/espn.js"
 import { League } from "../domain/League.js"
 import { MatchupStatus } from "../domain/MatchupStatus.js"
 import { LiveWindow } from "../domain/LiveWindow.js"
-import { mostRecentRollover } from "../domain/WeekRollover.js"
+import { selectCurrentWeek } from "../domain/CurrentWeek.js"
 import { currentSeason } from "../domain/Season.js"
 import { ensureThreads } from "./threads.js"
 
@@ -98,25 +98,14 @@ export async function findLiveWeek(now = new Date())
         : null
 }
 
-// The week of the first game on or after the most recent rollover, or the season's last week once it's over
+// Resolve the dashboard week using the current and preceding stored seasons.
 export async function getCurrentWeek(now = new Date())
 {
     const season = currentSeason(now)
-    const next = await Matchup.findOne
-    (
-        {
-            season,
-            startTime : { $gte : mostRecentRollover(now) }
-        },
-        {
-            week : 1
-        }
-    ).sort({ startTime : 1})
-
-    return { 
-        season, 
-        week : next 
-            ? next.week 
-            : REGULAR_SEASON_WEEKS 
-    }
+    // Retrieve regular-season dates for both seasons
+    const matchups = await Matchup.find(
+        { league : League.NFL, season : { $in : [season, season - 1] }, week : { $gte : FIRST_WEEK, $lte : REGULAR_SEASON_WEEKS } },
+        { _id : 0, season : 1, week : 1, startTime : 1 }
+    ).lean()
+    return selectCurrentWeek(matchups, now)
 }
