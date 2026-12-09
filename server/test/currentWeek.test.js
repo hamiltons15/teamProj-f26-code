@@ -4,6 +4,7 @@ import { selectCurrentWeek } from "../src/domain/CurrentWeek.js"
 import { mostRecentRollover } from "../src/domain/WeekRollover.js"
 
 const game = (season, week, date) => ({ season, week, startTime : new Date(date) })
+// Use fixed game dates to test week selection
 const schedule = [
     game(2026, 1, "2026-09-10T20:00:00Z"),
     game(2026, 9, "2026-11-05T20:00:00Z"),
@@ -12,6 +13,7 @@ const schedule = [
     game(2026, 18, "2027-01-10T20:00:00Z"),
     game(2027, 1, "2027-09-09T20:00:00Z")
 ]
+// Select a week without relying on the current date
 const select = date => selectCurrentWeek(schedule, new Date(date))
 
 test("current week changes at Tuesday 3 AM Eastern", () => {

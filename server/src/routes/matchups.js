@@ -14,6 +14,7 @@ router.get("/stream", subscribe)
 router.get("/current", requireDatabase, async (request, response) =>
   {
     const current = await getCurrentWeek()
+    // Return 503 when the schedule is unavailable
     if(!current) return response.status(HttpStatus.SERVICE_UNAVAILABLE).json({ error: "Regular-season schedule unavailable. Please try again." })
     response.json(current)
   }

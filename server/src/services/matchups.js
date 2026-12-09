@@ -102,6 +102,7 @@ export async function findLiveWeek(now = new Date())
 export async function getCurrentWeek(now = new Date())
 {
     const season = currentSeason(now)
+    // Retrieve regular-season dates for both seasons
     const matchups = await Matchup.find(
         { league : League.NFL, season : { $in : [season, season - 1] }, week : { $gte : FIRST_WEEK, $lte : REGULAR_SEASON_WEEKS } },
         { _id : 0, season : 1, week : 1, startTime : 1 }

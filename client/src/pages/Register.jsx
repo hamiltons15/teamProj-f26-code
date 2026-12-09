@@ -21,16 +21,19 @@ export default function Register({ onRegister }) {
     }
 
     // Basic frontend validation
+    // Normalize the username before checking its format
     if (!/^[a-z0-9_]{3,30}$/.test(username.trim().toLowerCase())) {
       setError("Username must be 3 to 30 characters and contain only letters, numbers, or underscores.");
       return;
     }
 
+    // Count password characters instead of UTF-16 units
     if ([...password].length < 8) {
       setError("Password must be at least 8 characters.");
       return;
     }
 
+    // Check the bcrypt password byte limit
     if (new TextEncoder().encode(password).length > 72) {
       setError("Password must not exceed 72 UTF-8 bytes.");
       return;
@@ -85,6 +88,7 @@ export default function Register({ onRegister }) {
           required
         />
 
+        {/* Display the username requirements */}
         <small id="username-requirements">
           3 to 30 characters. Letters, numbers, and underscores only.
           Usernames must be unique and are stored in lowercase.
@@ -101,6 +105,7 @@ export default function Register({ onRegister }) {
           required
         />
 
+        {/* Display the password requirements */}
         <small id="password-requirements">
           At least 8 characters and no more than 72 UTF-8 bytes.
         </small>

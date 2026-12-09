@@ -21,4 +21,5 @@ const running = await startServer(
 console.log("MongoDB connected")
 console.log(`API listening on port ${running.port}`)
 
+// Let the sync service determine the season
 startSportsSync()

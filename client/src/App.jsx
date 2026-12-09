@@ -9,11 +9,13 @@ import "./App.css";
 
 const SELECTION_KEY = "bkbDashboardSelection";
 
+// Check that the saved season and week are valid
 function validSelection(value) {
   return Number.isInteger(value?.season) && value.season > 0 &&
     Number.isInteger(value.week) && value.week >= 1 && value.week <= 18;
 }
 
+// Only restore the selection for the current user
 function readSelection(userId) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SELECTION_KEY));
@@ -27,6 +29,7 @@ function readSelection(userId) {
   return null;
 }
 
+// Save the selected week for this browser session
 function saveSelection(userId, selection) {
   sessionStorage.setItem(SELECTION_KEY, JSON.stringify({ userId, ...selection }));
 }
@@ -70,6 +73,7 @@ export default function App() {
 
   // Store the authentication token
   const [token, setToken] = useState(null);
+  // Check for a saved session before displaying a page
   const [restoringSession, setRestoringSession] = useState(() => Boolean(sessionStorage.getItem("bkbToken")));
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const authenticated = Boolean(user && token && !restoringSession);
@@ -85,6 +89,7 @@ export default function App() {
   function handleLogin(loggedInUser, authToken) {
     sessionVersion.current += 1;
     sessionStorage.setItem("bkbToken", authToken);
+    // Reset the week when starting or ending a session
     sessionStorage.removeItem(SELECTION_KEY);
     setSelection(null);
     setCurrentWeekError("");
@@ -106,6 +111,7 @@ export default function App() {
   function handleLogout() {
     sessionVersion.current += 1;
     sessionStorage.removeItem("bkbToken");
+    // Reset the week when starting or ending a session
     sessionStorage.removeItem(SELECTION_KEY);
     setSelection(null);
     setCurrentWeekError("");
@@ -144,6 +150,7 @@ export default function App() {
 
     let cancelled = false;
     const version = sessionVersion.current;
+    // Ignore requests from a previous session
     const isCurrent = () => !cancelled && version === sessionVersion.current;
     async function restoreSession() {
       try {
@@ -151,6 +158,7 @@ export default function App() {
           headers: { Authorization: "Bearer " + savedToken },
         });
         if (!isCurrent()) return;
+        // Clear the saved session if the token is invalid
         if (response.status === 401) {
           sessionStorage.removeItem("bkbToken");
           sessionStorage.removeItem(SELECTION_KEY);
@@ -158,6 +166,7 @@ export default function App() {
           setSessionError("Your session has expired. Please log in again.");
           return;
         }
+        // Keep the saved token if the server is temporarily unavailable
         if (!response.ok) {
           throw new Error("Unable to restore your session. Refresh to try again or log in.");
         }
@@ -258,10 +267,12 @@ export default function App() {
     if (!authenticated) return;
     let cancelled = false;
     const version = sessionVersion.current;
+    // Ignore requests from a previous session
     const isCurrent = () => !cancelled && version === sessionVersion.current;
 
     async function loadCurrentWeek() {
       setCurrentWeekError("");
+      // Use the saved week before requesting the current week
       const saved = readSelection(userId);
       if (saved) {
         if (isCurrent()) setSelection(saved);
@@ -296,10 +307,12 @@ export default function App() {
     let pending = false;
     const controller = new AbortController();
     const version = sessionVersion.current;
+    // Ignore requests from a previous session
     const isCurrent = () => !cancelled && version === sessionVersion.current;
 
     async function loadGames() {
       if (!isCurrent()) return;
+      // Wait for the current request before refreshing again
       if (inFlight) {
         pending = true;
         return;
@@ -317,6 +330,7 @@ export default function App() {
         if (isCurrent()) {
           setGames(data);
           setGamesError("");
+          // Update the open matchup without leaving its page
           setSelectedGame(previous => previous
             ? data.find(game => game.externalId === previous.externalId) ?? previous
             : null);
@@ -340,12 +354,14 @@ export default function App() {
     setGames([]);
     loadGames();
 
+    // Listen for score updates from the backend
     const stream = new EventSource("/api/matchups/stream");
     // Refresh on connection or reconnection to recover any missed updates.
     stream.onopen = () => loadGames();
     stream.onmessage = event => {
       try {
         const update = JSON.parse(event.data);
+        // Only refresh games for the selected season and week
         if (update?.season === season && update.week === selectedWeek) loadGames();
       } catch {
         // Ignore malformed notifications.
@@ -354,6 +370,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      // Cancel requests and close the stream when leaving the week
       controller.abort();
       stream.close();
     };
@@ -494,6 +511,7 @@ export default function App() {
                   setGames([]);
                   setGamesLoading(true);
                   setGamesError("");
+                  // Save the new week so it survives a refresh
                   const next = { season, week: Number(event.target.value) };
                   saveSelection(userId, next);
                   setSelection(next);

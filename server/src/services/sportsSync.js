@@ -14,6 +14,7 @@ export function startSportsSync()
         try
         {
             const teams = await syncTeams()
+            // Recalculate the season each time the daily sync runs
             const matchups = await syncSeason(currentSeason())
             console.log(`Season sync complete: ${teams} teams, ${matchups} matchups`)
         }
