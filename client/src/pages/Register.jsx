@@ -103,7 +103,6 @@ export default function Register({ onRegister }) {
 
         <small id="password-requirements">
           At least 8 characters and no more than 72 UTF-8 bytes.
-          Some characters, such as emoji, use multiple bytes.
         </small>
 
         <label htmlFor="confirm-password">Confirm Password</label>
