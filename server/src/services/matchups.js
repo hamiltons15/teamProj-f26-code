@@ -1,32 +1,60 @@
 import { Team } from "../models/Team.js"
 import { Matchup } from "../models/Matchup.js"
-import { fetchMatchups } from "../sports/espn.js"
+import { fetchMatchups, fetchWeekOneStartDate } from "../sports/espn.js"
 import { League } from "../domain/League.js"
 import { MatchupStatus } from "../domain/MatchupStatus.js"
 import { LiveWindow } from "../domain/LiveWindow.js"
-import { mostRecentRollover } from "../domain/WeekRollover.js"
+import { mostRecentRollover, rolloverForWeek } from "../domain/WeekRollover.js"
 import { currentSeason } from "../domain/Season.js"
 import { ensureThreads } from "./threads.js"
 
 const FIRST_WEEK = 1
 const REGULAR_SEASON_WEEKS = 18
 
+const weekOneStartDates = new Map()
+
+async function getWeekOneStartDate(season)
+{
+    if (!weekOneStartDates.has(season)) {
+        const request = fetchWeekOneStartDate(season).catch(error => {
+            if (weekOneStartDates.get(season) === request) {
+                weekOneStartDates.delete(season)
+            }
+            throw error
+        })
+
+        weekOneStartDates.set(season, request)
+    }
+
+    return weekOneStartDates.get(season)
+}
+
 export async function syncMatchups(season, week)
 {
     const matchups = await fetchMatchups(season, week)
-    
+
     const teams = await Team.find({ league : League.NFL })
     const teamIdsByExternalId = new Map(teams.map(team => [team.externalId, team._id]))
 
-    const operations = matchups
+    const validMatchups = matchups
         .filter(matchup =>
             teamIdsByExternalId.has(matchup.homeTeamExternalId)
             &&
             teamIdsByExternalId.has(matchup.awayTeamExternalId)
         )
+
+    // Nothing To Save, e.g. Week ESPN has NO GAMES FOR YET
+    if(validMatchups.length === 0) return { count : 0, changed : 0 }
+
+    // Calculate Thread Window from the Stable Week 1 Calendar Anchor.
+    const weekOneStartDate = await getWeekOneStartDate(season)
+    const threadOpensAt = rolloverForWeek(weekOneStartDate, week)
+    const threadClosesAt = rolloverForWeek(weekOneStartDate, week + 1)
+
+    const operations = validMatchups
         .map(({ homeTeamExternalId, awayTeamExternalId, ...matchup}) => (
             {
-                updateOne: 
+                updateOne:
                 {
                     filter:
                     {
@@ -40,6 +68,11 @@ export async function syncMatchups(season, week)
                             ...matchup,
                             homeTeam : teamIdsByExternalId.get(homeTeamExternalId),
                             awayTeam : teamIdsByExternalId.get(awayTeamExternalId)
+                        },
+                        $setOnInsert:
+                        {
+                            threadOpensAt,
+                            threadClosesAt
                         }
                     },
                     upsert : true
@@ -47,23 +80,40 @@ export async function syncMatchups(season, week)
             }
         ))
 
-    // Nothing to save, e.g. a week ESPN has no games for yet
-    if(operations.length === 0) return { count : 0, changed : 0 }
-
     const result = await Matchup.bulkWrite(operations)
 
-    // Make sure every saved matchup has its thread
+    // Initializing Older Records ONLY When Both Window Fields are Missing or NULL.
+    // Existing Windows Never Overwritten by Routine ESPN Synchronization.
     const externalIds = operations.map(operation => operation.updateOne.filter.externalId)
+
+    await Matchup.updateMany(
+        {
+            league : League.NFL,
+            externalId : { $in : externalIds },
+            threadOpensAt : null,
+            threadClosesAt : null
+        },
+        {
+            $set:
+            {
+                threadOpensAt,
+                threadClosesAt
+            }
+        }
+    )
+
+    // Making Sure Every Saved Matchup has Its Thread.
     const saved = await Matchup.find(
-        { 
-            league : League.NFL, 
-            externalId : { $in : externalIds } 
-        }, 
+        {
+            league : League.NFL,
+            externalId : { $in : externalIds }
+        },
         { _id : 1 }
     )
+
     await ensureThreads(saved.map(matchup => matchup._id))
 
-    return{
+    return {
         count : operations.length,
         changed : result.modifiedCount + result.upsertedCount
     }

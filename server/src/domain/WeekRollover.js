@@ -64,3 +64,102 @@ export function mostRecentRollover(now = new Date())
     const wallClock = Date.UTC(clock.year, clock.month - 1, clock.day - daysBack, HOUR)
     return new Date(wallClock - offSetMs(new Date(wallClock), TIME_ZONE))
 }
+
+// Convert Local Eastern Calendar Date and Hour into its UTC Instant
+function easternDateTime(year, month, day, hour)
+{
+    const wallClock = Date.UTC(year, month - 1, day, hour)
+    return new Date(
+        wallClock - offSetMs(new Date(wallClock), WeekRollover.TIME_ZONE)
+    )
+}
+
+// Find First Tuesday Rollover Strictly After the ESPN Week 1 Start Date
+
+export function firstRolloverAfter(weekOneStartDate)
+
+{
+    if (
+
+        !(weekOneStartDate instanceof Date)
+
+        || !Number.isFinite(weekOneStartDate.getTime())
+
+    ) {
+
+        throw new TypeError("A valid Week 1 start date is required")
+
+    }
+
+
+    const { DAY, HOUR, TIME_ZONE } = WeekRollover
+
+    const clock = clockTime(weekOneStartDate, TIME_ZONE)
+
+
+    let daysUntil = (DAY - clock.weekday + 7) % 7
+
+
+    let rollover = easternDateTime(
+
+        clock.year,
+
+        clock.month,
+
+        clock.day + daysUntil,
+
+        HOUR
+
+    )
+
+
+    // If Tuesday's Rollover has Already Occurred, use the Following Tuesday.
+
+    if (rollover <= weekOneStartDate) {
+        rollover = easternDateTime(
+
+            clock.year,
+
+            clock.month,
+
+            clock.day + daysUntil + 7,
+
+            HOUR
+
+        )
+    }
+
+    return rollover
+}
+
+
+// Calculate a Week's Tuesday Rollover Using Week 1 Calendar Anchor
+
+export function rolloverForWeek(weekOneStartDate, weekNumber)
+
+{
+    if (!Number.isInteger(weekNumber) || weekNumber < 1) {
+
+        throw new RangeError("Week Number Must Be A Positive Integer")
+
+    }
+
+
+    const firstRollover = firstRolloverAfter(weekOneStartDate)
+
+    const clock = clockTime(firstRollover, WeekRollover.TIME_ZONE)
+
+
+    return easternDateTime(
+
+        clock.year,
+
+        clock.month,
+
+        clock.day + (weekNumber - 1) * 7,
+
+        WeekRollover.HOUR
+
+    )
+
+}
