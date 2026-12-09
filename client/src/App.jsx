@@ -288,52 +288,74 @@ export default function App() {
     return () => { cancelled = true; };
   }, [authenticated, token, userId, currentWeekAttempt]);
 
-  // Fetch NFL games whenever the selected week changes
+  // Load the selected week and refresh it when the score stream reports changes.
   useEffect(() => {
     if (!authenticated || !season || !selectedWeek) return;
     let cancelled = false;
+    let inFlight = false;
+    let pending = false;
+    const controller = new AbortController();
+    const version = sessionVersion.current;
+    const isCurrent = () => !cancelled && version === sessionVersion.current;
 
     async function loadGames() {
-      // Reset loading state when changing weeks
-      setGamesLoading(true);
-      setGamesError("");
-      setGames([]);
-
+      if (!isCurrent()) return;
+      if (inFlight) {
+        pending = true;
+        return;
+      }
+      inFlight = true;
       try {
         const response = await fetch(
-          `/api/matchups?season=${season}&week=${selectedWeek}`
+          `/api/matchups?season=${season}&week=${selectedWeek}`,
+          { signal: controller.signal }
         );
-
-        if (!response.ok) {
-          throw new Error("Failed to load NFL games");
-        }
-
+        if (!response.ok) throw new Error("Failed to load NFL games");
         const data = await response.json();
+        if (!Array.isArray(data)) throw new Error("Invalid NFL matchup data");
 
-        if (!Array.isArray(data)) {
-          throw new Error("Invalid NFL matchup data");
-        }
-
-        if (!cancelled) {
+        if (isCurrent()) {
           setGames(data);
+          setGamesError("");
+          setSelectedGame(previous => previous
+            ? data.find(game => game.externalId === previous.externalId) ?? previous
+            : null);
         }
-
       } catch (err) {
-        if (!cancelled) {
-          setGamesError(err.message);
-        }
-
+        if (isCurrent()) setGamesError(err.message);
       } finally {
-        if (!cancelled) {
+        inFlight = false;
+        if (isCurrent()) {
           setGamesLoading(false);
+          if (pending) {
+            pending = false;
+            loadGames();
+          }
         }
       }
     }
 
+    setGamesLoading(true);
+    setGamesError("");
+    setGames([]);
     loadGames();
+
+    const stream = new EventSource("/api/matchups/stream");
+    // Refresh on connection or reconnection to recover any missed updates.
+    stream.onopen = () => loadGames();
+    stream.onmessage = event => {
+      try {
+        const update = JSON.parse(event.data);
+        if (update?.season === season && update.week === selectedWeek) loadGames();
+      } catch {
+        // Ignore malformed notifications.
+      }
+    };
 
     return () => {
       cancelled = true;
+      controller.abort();
+      stream.close();
     };
   }, [authenticated, token, season, selectedWeek]);
   // Put games involving the favorite team first
