@@ -33,15 +33,12 @@ export default function App() {
   // Store the user's favorite NFL team
   const [favoriteTeam, setFavoriteTeam] = useState("");
 
-  // Store which NFL week the user wants to view
-  const [selectedWeek, setSelectedWeek] = useState(12);
-
-  // Determine the current NFL season
-  const now = new Date();
-  const season =
-    now.getMonth() < 2
-      ? now.getFullYear() - 1
-      : now.getFullYear();
+  // Store the season and week together after retrieving the current NFL week
+  const [selection, setSelection] = useState(null);
+  const season = selection?.season;
+  const selectedWeek = selection?.week;
+  const [currentWeekError, setCurrentWeekError] = useState("");
+  const [currentWeekAttempt, setCurrentWeekAttempt] = useState(0);
 
 
   // Store the logged-in user
@@ -64,6 +61,11 @@ export default function App() {
   function handleLogin(loggedInUser, authToken) {
     sessionVersion.current += 1;
     sessionStorage.setItem("bkbToken", authToken);
+    setSelection(null);
+    setCurrentWeekError("");
+    setGames([]);
+    setGamesLoading(true);
+    setGamesError("");
     setRestoringSession(false);
     setSelectedGame(null);
     setUser(loggedInUser);
@@ -79,6 +81,8 @@ export default function App() {
   function handleLogout() {
     sessionVersion.current += 1;
     sessionStorage.removeItem("bkbToken");
+    setSelection(null);
+    setCurrentWeekError("");
     setRestoringSession(false);
     setSelectedGame(null);
     setTeams([]);
@@ -219,9 +223,36 @@ export default function App() {
     return () => { cancelled = true; };
   }, [authenticated, token]);
 
-  // Fetch NFL games whenever the selected week changes
+  // Retrieve the current regular-season week once per authenticated session
   useEffect(() => {
     if (!authenticated) return;
+    let cancelled = false;
+    const version = sessionVersion.current;
+    const isCurrent = () => !cancelled && version === sessionVersion.current;
+
+    async function loadCurrentWeek() {
+      setCurrentWeekError("");
+      try {
+        const response = await fetch("/api/matchups/current");
+        if (!response.ok) throw new Error("Current NFL week unavailable. Please try again.");
+        const data = await response.json();
+        if (!Number.isInteger(data?.season) || data.season < 1 ||
+            !Number.isInteger(data.week) || data.week < 1 || data.week > 18) {
+          throw new Error("Invalid current NFL week data.");
+        }
+        if (isCurrent()) setSelection({ season: data.season, week: data.week });
+      } catch (err) {
+        if (isCurrent()) setCurrentWeekError("Unable to retrieve the current NFL week. Please try again.");
+      }
+    }
+
+    loadCurrentWeek();
+    return () => { cancelled = true; };
+  }, [authenticated, token, currentWeekAttempt]);
+
+  // Fetch NFL games whenever the selected week changes
+  useEffect(() => {
+    if (!authenticated || !season || !selectedWeek) return;
     let cancelled = false;
 
     async function loadGames() {
@@ -379,8 +410,19 @@ export default function App() {
               {favoriteError && <p role="alert">{favoriteError}</p>}
             </div>
 
+            {!selection && !currentWeekError && <p>Loading current NFL week...</p>}
+            {!selection && currentWeekError && (
+              <>
+                <p role="alert">{currentWeekError}</p>
+                <button onClick={() => {
+                  setCurrentWeekError("");
+                  setCurrentWeekAttempt((attempt) => attempt + 1);
+                }}>Retry current week</button>
+              </>
+            )}
+
             {/* NFL week selection */}
-            <div className="week-selector">
+            {selection && <div className="week-selector">
               <label htmlFor="nfl-week">
                 Select NFL Week:
               </label>
@@ -388,9 +430,12 @@ export default function App() {
               <select
                 id="nfl-week"
                 value={selectedWeek}
-                onChange={(event) =>
-                  setSelectedWeek(Number(event.target.value))
-                }
+                onChange={(event) => {
+                  setGames([]);
+                  setGamesLoading(true);
+                  setGamesError("");
+                  setSelection({ season, week: Number(event.target.value) });
+                }}
               >
                 {Array.from({ length: 18 }, (_, index) => (
                   <option key={index + 1} value={index + 1}>
@@ -400,23 +445,23 @@ export default function App() {
               </select>
 
               <p>{season} NFL Season</p>
-            </div>
+            </div>}
 
             {/* Loading state */}
-            {gamesLoading && <p>Loading games...</p>}
+            {selection && gamesLoading && <p>Loading games...</p>}
 
             {/* Error state */}
-            {gamesError && (
+            {selection && gamesError && (
               <p role="alert">{gamesError}</p>
             )}
 
             {/* Display a message when no games are available */}
-            {!gamesLoading && !gamesError && games.length === 0 && (
+            {selection && !gamesLoading && !gamesError && games.length === 0 && (
               <p>No games available for Week {selectedWeek}.</p>
             )}
 
             {/* Display NFL games */}
-            {!gamesLoading && !gamesError && (
+            {selection && !gamesLoading && !gamesError && (
               <div className="games-grid">
                 {sortedGames.map((game) => (
                   <GameCard
