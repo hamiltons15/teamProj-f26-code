@@ -7,6 +7,30 @@ import football0001 from "./assets/football0001.png";
 import footballGif from "./assets/football.gif"
 import "./App.css";
 
+const SELECTION_KEY = "bkbDashboardSelection";
+
+function validSelection(value) {
+  return Number.isInteger(value?.season) && value.season > 0 &&
+    Number.isInteger(value.week) && value.week >= 1 && value.week <= 18;
+}
+
+function readSelection(userId) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SELECTION_KEY));
+    if (saved?.userId === userId && validSelection(saved)) {
+      return { season: saved.season, week: saved.week };
+    }
+  } catch {
+    // Invalid stored JSON is treated as a missing selection.
+  }
+  sessionStorage.removeItem(SELECTION_KEY);
+  return null;
+}
+
+function saveSelection(userId, selection) {
+  sessionStorage.setItem(SELECTION_KEY, JSON.stringify({ userId, ...selection }));
+}
+
 export default function App() {
   // Track the selected page
   const [selectedPage, setSelectedPage] = useState("login");
@@ -61,6 +85,7 @@ export default function App() {
   function handleLogin(loggedInUser, authToken) {
     sessionVersion.current += 1;
     sessionStorage.setItem("bkbToken", authToken);
+    sessionStorage.removeItem(SELECTION_KEY);
     setSelection(null);
     setCurrentWeekError("");
     setGames([]);
@@ -81,6 +106,7 @@ export default function App() {
   function handleLogout() {
     sessionVersion.current += 1;
     sessionStorage.removeItem("bkbToken");
+    sessionStorage.removeItem(SELECTION_KEY);
     setSelection(null);
     setCurrentWeekError("");
     setRestoringSession(false);
@@ -111,6 +137,7 @@ export default function App() {
   useEffect(() => {
     const savedToken = sessionStorage.getItem("bkbToken");
     if (!savedToken) {
+      sessionStorage.removeItem(SELECTION_KEY);
       setRestoringSession(false);
       return;
     }
@@ -126,6 +153,7 @@ export default function App() {
         if (!isCurrent()) return;
         if (response.status === 401) {
           sessionStorage.removeItem("bkbToken");
+          sessionStorage.removeItem(SELECTION_KEY);
           setSelectedPage("login");
           setSessionError("Your session has expired. Please log in again.");
           return;
@@ -223,7 +251,9 @@ export default function App() {
     return () => { cancelled = true; };
   }, [authenticated, token]);
 
-  // Retrieve the current regular-season week once per authenticated session
+  const userId = user?.id;
+
+  // Restore the saved selection or retrieve the current regular-season week
   useEffect(() => {
     if (!authenticated) return;
     let cancelled = false;
@@ -232,15 +262,23 @@ export default function App() {
 
     async function loadCurrentWeek() {
       setCurrentWeekError("");
+      const saved = readSelection(userId);
+      if (saved) {
+        if (isCurrent()) setSelection(saved);
+        return;
+      }
       try {
         const response = await fetch("/api/matchups/current");
         if (!response.ok) throw new Error("Current NFL week unavailable. Please try again.");
         const data = await response.json();
-        if (!Number.isInteger(data?.season) || data.season < 1 ||
-            !Number.isInteger(data.week) || data.week < 1 || data.week > 18) {
+        if (!validSelection(data)) {
           throw new Error("Invalid current NFL week data.");
         }
-        if (isCurrent()) setSelection({ season: data.season, week: data.week });
+        if (isCurrent()) {
+          const next = { season: data.season, week: data.week };
+          saveSelection(userId, next);
+          setSelection(next);
+        }
       } catch (err) {
         if (isCurrent()) setCurrentWeekError("Unable to retrieve the current NFL week. Please try again.");
       }
@@ -248,7 +286,7 @@ export default function App() {
 
     loadCurrentWeek();
     return () => { cancelled = true; };
-  }, [authenticated, token, currentWeekAttempt]);
+  }, [authenticated, token, userId, currentWeekAttempt]);
 
   // Fetch NFL games whenever the selected week changes
   useEffect(() => {
@@ -434,7 +472,9 @@ export default function App() {
                   setGames([]);
                   setGamesLoading(true);
                   setGamesError("");
-                  setSelection({ season, week: Number(event.target.value) });
+                  const next = { season, week: Number(event.target.value) };
+                  saveSelection(userId, next);
+                  setSelection(next);
                 }}
               >
                 {Array.from({ length: 18 }, (_, index) => (
