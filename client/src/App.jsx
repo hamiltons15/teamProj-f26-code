@@ -9,7 +9,7 @@ import "./App.css";
 
 export default function App() {
   // Track the selected page
-  const [selectedPage, setSelectedPage] = useState("dashboard");
+  const [selectedPage, setSelectedPage] = useState("login");
 
   // Store the NFL teams returned by the backend
   const [teams, setTeams] = useState([]);
@@ -50,6 +50,8 @@ export default function App() {
   // Store the authentication token
   const [token, setToken] = useState(null);
   const [restoringSession, setRestoringSession] = useState(() => Boolean(sessionStorage.getItem("bkbToken")));
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const authenticated = Boolean(user && token && !restoringSession);
   const [savingFavorite, setSavingFavorite] = useState(false);
   const [favoriteError, setFavoriteError] = useState("");
   const [sessionError, setSessionError] = useState("");
@@ -62,6 +64,8 @@ export default function App() {
   function handleLogin(loggedInUser, authToken) {
     sessionVersion.current += 1;
     sessionStorage.setItem("bkbToken", authToken);
+    setRestoringSession(false);
+    setSelectedGame(null);
     setUser(loggedInUser);
     setToken(authToken);
     setFavoriteTeam(loggedInUser.favoriteTeam ?? "");
@@ -75,6 +79,14 @@ export default function App() {
   function handleLogout() {
     sessionVersion.current += 1;
     sessionStorage.removeItem("bkbToken");
+    setRestoringSession(false);
+    setSelectedGame(null);
+    setTeams([]);
+    setGames([]);
+    setLoading(true);
+    setGamesLoading(true);
+    setError("");
+    setGamesError("");
     setFavoriteTeam("");
     setSavingFavorite(false);
     setFavoriteError("");
@@ -94,17 +106,23 @@ export default function App() {
   // Restore the authenticated user and saved preference after a page refresh
   useEffect(() => {
     const savedToken = sessionStorage.getItem("bkbToken");
-    if (!savedToken) return;
+    if (!savedToken) {
+      setRestoringSession(false);
+      return;
+    }
 
     let cancelled = false;
+    const version = sessionVersion.current;
+    const isCurrent = () => !cancelled && version === sessionVersion.current;
     async function restoreSession() {
       try {
         const response = await fetch("/api/auth/me", {
           headers: { Authorization: "Bearer " + savedToken },
         });
-        if (cancelled) return;
+        if (!isCurrent()) return;
         if (response.status === 401) {
           sessionStorage.removeItem("bkbToken");
+          setSelectedPage("login");
           setSessionError("Your session has expired. Please log in again.");
           return;
         }
@@ -112,19 +130,22 @@ export default function App() {
           throw new Error("Unable to restore your session. Refresh to try again or log in.");
         }
         const data = await response.json();
-        if (cancelled) return;
+        if (!isCurrent()) return;
+        if (!data.user?.id) throw new Error("Invalid session response.");
         setUser(data.user);
         setToken(savedToken);
         setFavoriteTeam(data.user.favoriteTeam ?? "");
+        setSessionError("");
+        setSelectedPage("dashboard");
       } catch (err) {
-        if (!cancelled) setSessionError(err.message);
+        if (isCurrent()) setSessionError("Unable to restore your session. Please try again or log in.");
       } finally {
-        if (!cancelled) setRestoringSession(false);
+        if (isCurrent()) setRestoringSession(false);
       }
     }
     restoreSession();
     return () => { cancelled = true; };
-  }, []);
+  }, [restoreAttempt]);
 
   // Save authenticated preferences before updating the dashboard
   async function handleFavoriteTeamChange(event) {
@@ -132,11 +153,7 @@ export default function App() {
     if (restoringSession || savingFavorite) return;
     setFavoriteError("");
 
-    // Preserve the existing local-only selection for guests
-    if (!user || !token) {
-      setFavoriteTeam(nextTeam);
-      return;
-    }
+    if (!authenticated) return;
 
     // Ignore responses from an account that has since logged out
     const version = sessionVersion.current;
@@ -175,9 +192,13 @@ export default function App() {
     }
   }
 
-  // Request NFL teams when the component loads
+  // Request NFL teams after authentication
   useEffect(() => {
+    if (!authenticated) return;
+    let cancelled = false;
     async function loadTeams() {
+      setLoading(true);
+      setError("");
       try {
         const response = await fetch("/api/teams");
 
@@ -186,19 +207,21 @@ export default function App() {
         }
 
         const data = await response.json();
-        setTeams(data);
+        if (!cancelled) setTeams(data);
       } catch (err) {
-        setError(err.message);
+        if (!cancelled) setError(err.message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     loadTeams();
-  }, []);
+    return () => { cancelled = true; };
+  }, [authenticated, token]);
 
   // Fetch NFL games whenever the selected week changes
   useEffect(() => {
+    if (!authenticated) return;
     let cancelled = false;
 
     async function loadGames() {
@@ -243,7 +266,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [season, selectedWeek]);
+  }, [authenticated, token, season, selectedWeek]);
   // Put games involving the favorite team first
   const sortedGames = [...games].sort((a, b) => {
     const aFavorite =
@@ -276,16 +299,20 @@ export default function App() {
         )}
 
         <nav>
-          <button onClick={() => setSelectedPage("dashboard")}>
-            Dashboard
-          </button>
+          {authenticated && (
+            <>
+              <button onClick={() => setSelectedPage("dashboard")}>
+                Dashboard
+              </button>
 
-          <button onClick={() => setSelectedPage("teams")}>
-            NFL Teams
-          </button>
+              <button onClick={() => setSelectedPage("teams")}>
+                NFL Teams
+              </button>
+            </>
+          )}
 
           {/* Show Login and Register when logged out */}
-          {!user && !restoringSession && (
+          {!authenticated && !restoringSession && (
             <>
               <button onClick={() => setSelectedPage("login")}>
                 Login
@@ -298,7 +325,7 @@ export default function App() {
           )}
 
           {/* Show username and Logout when logged in */}
-          {user && (
+          {authenticated && (
             <>
               <span>Welcome, {user.username}! </span>
 
@@ -314,9 +341,18 @@ export default function App() {
       <main>
         {restoringSession && <p>Restoring session...</p>}
         {sessionError && <p role="alert">{sessionError}</p>}
+        {!authenticated && !restoringSession && sessionError && sessionStorage.getItem("bkbToken") && (
+          <button onClick={() => {
+            setSessionError("");
+            setRestoringSession(true);
+            setRestoreAttempt((attempt) => attempt + 1);
+          }}>
+            Retry session restoration
+          </button>
+        )}
 
         {/* Dashboard page */}
-        {selectedPage === "dashboard" && (
+        {authenticated && selectedPage === "dashboard" && (
           <section>
             <h2>NFL Dashboard</h2>
 
@@ -403,15 +439,16 @@ export default function App() {
         )}
 
         {/* Individual NFL matchup page */}
-        {selectedPage === "matchup" && selectedGame && (
+        {authenticated && selectedPage === "matchup" && selectedGame && (
           <MatchupPage
             game={selectedGame}
+            token={token}
             onBack={() => setSelectedPage("dashboard")}
           />
         )}
 
         {/* NFL Teams page */}
-        {selectedPage === "teams" && (
+        {authenticated && selectedPage === "teams" && (
           <section>
             <h2>NFL Teams</h2>
 
@@ -432,12 +469,12 @@ export default function App() {
         )}
 
         {/* Login page */}
-        {selectedPage === "login" && (
+        {!authenticated && !restoringSession && selectedPage === "login" && (
           <Login onLogin={handleLogin} />
         )}
 
         {/* Registration page */}
-        {selectedPage === "register" && (
+        {!authenticated && !restoringSession && selectedPage === "register" && (
           <Register onRegister={handleLogin} />
         )}
       </main>
