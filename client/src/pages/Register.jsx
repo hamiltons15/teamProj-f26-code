@@ -21,16 +21,21 @@ export default function Register({ onRegister }) {
     }
 
     // Basic frontend validation
-    if (!/^[A-Za-z0-9_]{3,30}$/.test(username)) {
-      setError("Username must be 3-30 characters.");
+    // Normalize the username before checking its format
+    if (!/^[a-z0-9_]{3,30}$/.test(username.trim().toLowerCase())) {
+      setError("Username must be 3 to 30 characters and contain only letters, numbers, or underscores.");
       return;
     }
 
-    if (
-      password.length < 8 ||
-      new TextEncoder().encode(password).length > 72
-    ) {
+    // Count password characters instead of UTF-16 units
+    if ([...password].length < 8) {
       setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    // Check the bcrypt password byte limit
+    if (new TextEncoder().encode(password).length > 72) {
+      setError("Password must not exceed 72 UTF-8 bytes.");
       return;
     }
 
@@ -76,15 +81,23 @@ export default function Register({ onRegister }) {
         <label htmlFor="register-username">Username</label>
         <input
           id="register-username"
+          aria-describedby="username-requirements"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="username"
           required
         />
 
+        {/* Display the username requirements */}
+        <small id="username-requirements">
+          3 to 30 characters. Letters, numbers, and underscores only.
+          Usernames must be unique and are stored in lowercase.
+        </small>
+
         <label htmlFor="register-password">Password</label>
         <input
           id="register-password"
+          aria-describedby="password-requirements"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -92,15 +105,25 @@ export default function Register({ onRegister }) {
           required
         />
 
+        {/* Display the password requirements */}
+        <small id="password-requirements">
+          At least 8 characters and no more than 72 UTF-8 bytes.
+        </small>
+
         <label htmlFor="confirm-password">Confirm Password</label>
         <input
           id="confirm-password"
+          aria-describedby="confirm-password-requirements"
           type="password"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           autoComplete="new-password"
           required
         />
+
+        <small id="confirm-password-requirements">
+          Must match your password exactly.
+        </small>
 
         <button type="submit" disabled={loading}>
           {loading ? "Creating account..." : "Register"}
