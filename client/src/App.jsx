@@ -324,15 +324,11 @@ export default function App() {
             </>
           )}
 
-          {/* Show username and Logout when logged in */}
+          {/* Show Logout when logged in */}
           {authenticated && (
-            <>
-              <span>Welcome, {user.username}! </span>
-
-              <button onClick={handleLogout}>
-                Logout
-              </button>
-            </>
+            <button onClick={handleLogout}>
+              Logout
+            </button>
           )}
 
         </nav>
