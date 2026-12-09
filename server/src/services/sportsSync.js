@@ -1,5 +1,6 @@
 import { syncTeams } from "./teams.js"
 import { syncMatchups, syncSeason, findLiveWeek } from "./matchups.js"
+import { currentSeason } from "../domain/Season.js"
 import { LiveWindow } from "../domain/LiveWindow.js"
 import { notifyScoreUpdates } from "../realtime/scoreStream.js"
 
@@ -7,13 +8,14 @@ import { notifyScoreUpdates } from "../realtime/scoreStream.js"
 const SYNCHRONIZATION_INTERVAL_MS = 24 * 60 * 60 * 1000
 const initialTally = () => ({ succeeded : 0, failed : 0, changed : 0 })
 
-export function startSportsSync(season)
+export function startSportsSync()
 {
     const run = async () => {
         try
         {
             const teams = await syncTeams()
-            const matchups = await syncSeason(season)
+            // Recalculate the season each time the daily sync runs
+            const matchups = await syncSeason(currentSeason())
             console.log(`Season sync complete: ${teams} teams, ${matchups} matchups`)
         }
         catch (error)
