@@ -38,15 +38,12 @@ export default function MatchupPage({ game, token, onBack }) {
 
     newSocket.on('connect', () => {
       console.log('Socket Connected')
-    })
-
-    newSocket.on('disconnect', (reason) => {
-      console.log('Socket Disconnected:', reason)
+      setError('')
     })
 
     newSocket.on('connect_error', (err) => {
       console.error('Socket Connection Error:', err.message)
-      setError(err.message || 'Socket Connection Failed')
+      setError('Unable to connect to the discussion. Try again later.')
     })
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -128,10 +125,10 @@ export default function MatchupPage({ game, token, onBack }) {
           }
         )
 
-        const data = await response.json()
+        const data = await response.json().catch(() => null)
 
         if (!response.ok) {
-          throw new Error(data.error || 'Unable to Load Messages')
+          throw new Error(data?.error || 'Unable to Load Messages')
         }
 
         if (cancelled) {
@@ -159,7 +156,6 @@ export default function MatchupPage({ game, token, onBack }) {
         }
       } catch (err) {
         if (!cancelled) {
-          setMessages([])
           setError(err.message || 'Unable to Load Messages')
         }
       } finally {
@@ -173,7 +169,7 @@ export default function MatchupPage({ game, token, onBack }) {
       loadMessages(true)
     }
 
-    loadMessages()
+    loadMessages(true)
 
     if (socket) {
       socket.on('connect', handleReconnect)
@@ -207,14 +203,14 @@ export default function MatchupPage({ game, token, onBack }) {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`
           },
-          body: JSON.stringify({ content: message })
+          body: JSON.stringify({ body: message })
         }
       )
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
       if (!response.ok) {
-        throw new Error(data.error || 'Unable to Send Message')
+        throw new Error(data?.error || 'Unable to Send Message')
       }
 
       setMessages((previousMessages) => {
@@ -285,6 +281,15 @@ export default function MatchupPage({ game, token, onBack }) {
               messages.map((item) => (
                 <div className="message-item" key={item._id}>
                   <strong>{item.user?.username}</strong>
+                  <small>
+                    {' '}
+                    {new Date(item.createdAt).toLocaleString([], {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit'
+                    })}
+                  </small>
                   <p>{item.body}</p>
                 </div>
               ))
@@ -296,6 +301,7 @@ export default function MatchupPage({ game, token, onBack }) {
               type="text"
               placeholder="Join the discussion..."
               value={message}
+              maxLength={500}
               onChange={(event) => setMessage(event.target.value)}
             />
 

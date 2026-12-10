@@ -8,6 +8,7 @@ import { requireAuth } from "../middleware/auth.js"
 import { requireDatabase } from "../middleware/requireDatabase.js"
 import { isThreadOpen } from "../domain/ThreadWindow.js"
 import { getThreadMessages } from "../services/messages.js"
+import { getIo } from "../realtime/socket.js"
 
 const router = Router({ mergeParams : true })
 
@@ -98,6 +99,16 @@ router.post("/", async (request, response) => {
     })
 
     await message.populate("user", "username")
+
+    // display the new message to everyone viewing this matchup's thread
+    try
+    {
+        getIo()?.to(`matchup:${result.matchup._id}`).emit("matchup:message", { message })
+    }
+    catch(error)
+    {
+        console.error("Message Broadcast Failed:", error)
+    }
 
     response.status(HttpStatus.CREATED).json({ message })
 })

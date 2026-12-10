@@ -2,6 +2,7 @@ import { Server } from "socket.io"
 import mongoose from "mongoose"
 import { verifyToken } from "../services/token.js"
 import { Matchup } from "../models/Matchup.js"
+import { User } from "../models/User.js"
 
 let io = null
 const invalidTokenStateString = "Invalid/Expired Token"
@@ -20,7 +21,7 @@ export function attachSocket(httpServer)
         }
     )
 
-    io.use((socket, next) =>
+    io.use(async (socket, next) =>
     {
         const token = socket.handshake.auth.token
 
@@ -30,9 +31,22 @@ export function attachSocket(httpServer)
         {
             const payload = verifyToken(token)
 
-            if(typeof payload.sub !== 'string') return next(new Error(invalidTokenStateString))
+            // match the checks in middleware/auth.js
+            if
+            (
+                typeof payload.sub !== "string" ||
+                !mongoose.isObjectIdOrHexString(payload.sub) ||
+                !Number.isFinite(payload.exp)
+            )
+            {
+                return next(new Error(invalidTokenStateString))
+            }
+
+            // tokens for accounts that no longer exist aren't accepted
+            if(!(await User.exists({ _id : payload.sub }))) return next(new Error(invalidTokenStateString))
 
             socket.userId = payload.sub
+            socket.data.tokenExpiration = payload.exp
             next()
         }
         catch
@@ -44,6 +58,18 @@ export function attachSocket(httpServer)
     // Connection via Socket.IO
     io.on("connection", (socket) => 
     {
+        // dissolve the socket connection when its token expires
+        const expiresIn = socket.data.tokenExpiration * 1000 - Date.now()
+
+        if(expiresIn <= 0)
+        {
+            socket.disconnect(true)
+            return
+        }
+
+        const expirationTimer = setTimeout(() => socket.disconnect(true), expiresIn)
+        socket.once("disconnect", () => clearTimeout(expirationTimer))
+
         console.log(`User ${socket.userId} Connected via Socket.IO`)
 
         // Joining Matchup Conversation
