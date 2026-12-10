@@ -2,6 +2,11 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { randomBytes } from "node:crypto"
 import mongoose from "mongoose"
+import { io } from "socket.io-client"
+import { once } from "node:events"
+import { setTimeout as delay } from "node:timers/promises"
+import { createToken } from "../src/services/token.js"
+import { User } from "../src/models/User.js"
 import { startServer } from "../src/server.js"
 import { Team } from "../src/models/Team.js"
 import { Matchup } from "../src/models/Matchup.js"
@@ -18,9 +23,11 @@ test("Messages Integration", async (t) => {
         randomBytes(4).toString("hex")
     const mongoUri = "mongodb://127.0.0.1:27017/" + database
     let running
+    const sockets = []
 
     t.after(async () => {
         try {
+            for(const socket of sockets) socket.disconnect()
             if(running) await running.close()
         }
         finally {
@@ -207,5 +214,125 @@ test("Messages Integration", async (t) => {
         const response = await sendRequest(missingId)
 
         assert.equal(response.status, HttpStatus.NOT_FOUND)
+    })
+
+    // Use independent connections to verify actual delivery and room isolation.
+    function connectSocket(authToken)
+    {
+        const socket = io(base, {
+            auth : { token : authToken },
+            autoConnect : false,
+            reconnection : false,
+            forceNew : true,
+            timeout : 3000
+        })
+        sockets.push(socket)
+        return socket
+    }
+
+    async function connectedSocket(authToken)
+    {
+        const socket = connectSocket(authToken)
+        const connected = once(socket, "connect", { signal : AbortSignal.timeout(5000) })
+        socket.connect()
+        await connected
+        return socket
+    }
+
+    await t.test("Rejects Invalid Socket Authentication", async () => {
+        for(const invalid of [undefined, "invalid", createToken(new mongoose.Types.ObjectId())])
+        {
+            const socket = connectSocket(invalid)
+            const rejected = once(socket, "connect_error", { signal : AbortSignal.timeout(5000) })
+            socket.connect()
+            await rejected
+            assert.equal(socket.connected, false)
+            socket.disconnect()
+        }
+    })
+
+    await t.test("Rejects REST Requests From Nonexistent Users", async () => {
+        const missingToken = createToken(new mongoose.Types.ObjectId())
+        for(const method of ["GET", "POST"])
+        {
+            const response = await fetch(base + "/api/matchups/" + openMatchup._id + "/messages", {
+                method,
+                headers : { Authorization : "Bearer " + missingToken, "Content-Type" : "application/json" },
+                ...(method === "POST" ? { body : JSON.stringify({ body : "Rejected" }) } : {})
+            })
+            assert.equal(response.status, HttpStatus.UNAUTHORIZED)
+        }
+    })
+
+    await t.test("Broadcasts Persisted Messages Only To The Correct Room", async () => {
+        const second = await fetch(base + "/api/auth/register", {
+            method : "POST",
+            headers : { "Content-Type" : "application/json" },
+            body : JSON.stringify({ username : "second_user", password : "ExamplePassword123" })
+        })
+        assert.equal(second.status, HttpStatus.CREATED)
+        const other = await second.json()
+        await User.updateOne({ _id : account.user.id }, { favoriteTeam : homeTeam._id })
+
+        const sender = await connectedSocket(token)
+        const recipient = await connectedSocket(other.token)
+        const isolated = await connectedSocket(other.token)
+        try
+        {
+            const join = (socket, id) => socket.timeout(3000).emitWithAck("matchup:join", id.toString())
+            assert.ok((await join(sender, openMatchup._id)).success)
+            assert.ok((await join(recipient, openMatchup._id)).success)
+            assert.ok((await join(isolated, closedMatchup._id)).success)
+            assert.ok((await join(recipient, new mongoose.Types.ObjectId())).error)
+
+            const unexpected = []
+            isolated.on("matchup:message", event => unexpected.push(event))
+            const received = once(recipient, "matchup:message", { signal : AbortSignal.timeout(5000) })
+            const echoed = once(sender, "matchup:message", { signal : AbortSignal.timeout(5000) })
+            const response = await sendRequest(openMatchup._id, "POST", { body : "Live message" })
+            assert.equal(response.status, HttpStatus.CREATED)
+            const { message } = await response.json()
+            const [event] = await received
+            assert.equal(event.matchupId, openMatchup._id.toString())
+            assert.deepEqual(event.message, message)
+            assert.deepEqual((await echoed)[0], event)
+            assert.equal(message.user.favoriteTeam.name, homeTeam.name)
+            assert.ok(await Message.exists({ _id : message._id, thread : openThread._id }))
+
+            await join(recipient, closedMatchup._id)
+            const switched = []
+            recipient.on("matchup:message", event => switched.push(event))
+            const next = once(sender, "matchup:message", { signal : AbortSignal.timeout(5000) })
+            assert.equal((await sendRequest(openMatchup._id, "POST", { body : "After switch" })).status, HttpStatus.CREATED)
+            await next
+            await delay(150)
+            assert.deepEqual(unexpected, [])
+            assert.deepEqual(switched, [])
+        }
+        finally
+        {
+            sender.disconnect()
+            recipient.disconnect()
+            isolated.disconnect()
+        }
+    })
+
+    await t.test("Pages Message History Newest First With A Maximum Of 100", async () => {
+        await Message.insertMany(Array.from({ length : 105 }, (_, i) => ({
+            thread : openThread._id,
+            user : account.user.id,
+            body : "Page message " + i
+        })))
+        const url = base + "/api/matchups/" + openMatchup._id + "/messages"
+        const headers = { Authorization : "Bearer " + token }
+        const page = await (await fetch(url + "?limit=200", { headers })).json()
+        assert.equal(page.messages.length, 100)
+        const ids = page.messages.map(message => message._id)
+        assert.deepEqual(ids, [...ids].sort().reverse())
+        const older = await (await fetch(url + "?before=" + ids.at(-1), { headers })).json()
+        assert.ok(older.messages.length > 0)
+        assert.ok(older.messages.every(message => message._id < ids.at(-1)))
+        assert.equal(page.messages.length + older.messages.length,
+            await Message.countDocuments({ thread : openThread._id }))
     })
 })
