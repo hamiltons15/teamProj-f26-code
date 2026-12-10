@@ -42,12 +42,12 @@ export function attachSocket(httpServer)
     })
 
     // Connection via Socket.IO
-    io.on("connection", (socket) => 
+    io.on("connection", (socket) =>
     {
         console.log(`User ${socket.userId} Connected via Socket.IO`)
 
         // Joining Matchup Conversation
-        socket.on("matchup:join", async (matchupId, callback) => 
+        socket.on("matchup:join", async (matchupId, callback) =>
         {
             try
             {
@@ -91,7 +91,7 @@ export function attachSocket(httpServer)
         })
 
         // Disconnecting a User from Socket.IO
-        socket.on("disconnect", () => 
+        socket.on("disconnect", () =>
         {
             console.log(`User ${socket.userId} Disconnected from Socket.IO`)
         })

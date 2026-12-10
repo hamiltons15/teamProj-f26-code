@@ -3,6 +3,7 @@ import { MatchupStatus } from "../domain/MatchupStatus.js"
 import { TeamAt } from "../domain/TeamAt.js"
 
 const BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
+const CORE_API_URL = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl"
 const TEAMS_DIRECTORY = "teams"
 const SCOREBOARD_DIRECTORY = "scoreboard"
 const REGULAR_SEASON_TYPE = 2
@@ -76,3 +77,22 @@ export async function fetchMatchups(season, week)
     return body.events.map(toMatchup)
 }
 
+export async function fetchWeekOneStartDate(season)
+{
+    const url = `${CORE_API_URL}/seasons/${season}/types/${REGULAR_SEASON_TYPE}/weeks/1`
+
+    const response = await fetch(url)
+
+    if (!response.ok) {
+        throw new Error(`ESPN Week Calendar Request Failed: ${response.status}`)
+    }
+
+    const body = await response.json()
+    const startDate = new Date(body.startDate)
+
+    if (!Number.isFinite(startDate.getTime())) {
+        throw new Error("ESPN Returned An Invalid Week 1 Start Date")
+    }
+
+    return startDate
+}

@@ -1,0 +1,31 @@
+.login-stadium-image {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    object-fit: cover;
+    opacity: .3;
+    z-index: -1;
+}
+.login-card {
+    position: relative;
+    background-color: white;
+    padding: 30px;
+    border-radius: 15px;
+    max-width: 400px;
+    margin: 30px auto;
+    box-sizing: border-box;
+    z-index: 0;
+}
+
+.register-card {
+    max-width:450px;
+    padding: 30px;
+}
+
+.register-card small {
+    font-size: 12px;
+    line-height: 1.5;
+
+}

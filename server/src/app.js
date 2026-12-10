@@ -3,7 +3,9 @@ import cors from "cors"
 import mongoose from "mongoose"
 import teamsRouter from "./routes/teams.js"
 import matchupsRouter from "./routes/matchups.js"
+import messagesRouter from "./routes/messages.js"
 import { authRouter } from "./routes/auth.js"
+import { usersRouter } from "./routes/users.js"
 import { HttpStatus } from "./http/status.js"
 
 const BODY_LIMIT = "16kb"
@@ -14,9 +16,11 @@ export function createApp(){
     app.use(express.json({ limit: BODY_LIMIT }))
     app.use("/api/teams", teamsRouter)
     app.use("/api/matchups", matchupsRouter)
+    app.use("/api/matchups/:matchupId/messages", messagesRouter)
 
     // Set up the routes for registration, login, and user identification
     app.use("/api/auth", authRouter)
+    app.use("/api/users", usersRouter)
 
     app.get("/api/health", (request, response) => {
         const db = mongoose.connection.readyState === mongoose.ConnectionStates.connected

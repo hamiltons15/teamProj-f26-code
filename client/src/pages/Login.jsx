@@ -1,6 +1,7 @@
 
 import { useState } from "react";
-
+import stadiumImage from "../assets/stadium.png";
+import "./Login.css";
 export default function Login({ onLogin }) {
     // Store the username and password entered by the user
     const [username, setUsername] = useState("");
@@ -60,6 +61,16 @@ export default function Login({ onLogin }) {
 
     return (
         <section className="login-page">
+
+            <div className="login-hero">
+                <img
+                    src={stadiumImage}
+                    alt="Football stadium"
+                    className="login-stadium-image"
+                
+                />
+            </div>
+            <div className="login-card">
             <h2>Login</h2>
 
             <form onSubmit={handleSubmit}>
@@ -91,6 +102,8 @@ export default function Login({ onLogin }) {
 
             {/* Show errors if login fails */}
             {error && <p role="alert">{error}</p>}
+            </div>
         </section>
+        
     );
 }
