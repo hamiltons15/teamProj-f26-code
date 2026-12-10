@@ -32,6 +32,16 @@ const matchupSchema = new mongoose.Schema
             type : Date,
             required : true
         },
+        threadOpensAt:
+        {
+            type : Date,
+            default : null
+        },
+        threadClosesAt:
+        {
+            type : Date,
+            default : null
+        },
         homeTeam:
         {
             type : mongoose.Schema.Types.ObjectId,

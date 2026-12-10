@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { toMatchup, toScore } from "../src/sports/espn.js"
+import { toMatchup, toScore, fetchWeekOneStartDate } from "../src/sports/espn.js"
 import { MatchupStatus } from "../src/domain/MatchupStatus.js"
 
 // Build a minimal ESPN event (Steelers at Bengals, Nov 15), listing the away team first on purpose
@@ -21,8 +21,8 @@ function espnEvent(state, homeScore = "38", awayScore = "18")
     }
 }
 
-// A finished game keeps its scores as numbers
-test("toMatchup maps a final ESPN event", () => {
+// Finished Game Keeps Its Scores As Numbers
+test("toMatchup Maps a Final ESPN Event", () => {
     const matchup = toMatchup(espnEvent("post"))
     assert.equal(matchup.externalId, "401873064")
     assert.equal(matchup.season, 2026)
@@ -35,25 +35,54 @@ test("toMatchup maps a final ESPN event", () => {
     assert.ok(matchup.startTime instanceof Date)
 })
 
-// A game that has not begun has no score yet
-test("toMatchup leaves scores null for scheduled games", () => {
+// Game That Has Not Begun Has No Score Yet
+test("toMatchup Leaves Scores Null for Scheduled Games", () => {
     const matchup = toMatchup(espnEvent("pre", "0", "0"))
     assert.equal(matchup.status, MatchupStatus.SCHEDULED)
     assert.equal(matchup.homeScore, null)
     assert.equal(matchup.awayScore, null)
 })
 
-// A game in progress shows its current score
-test("toMatchup maps an in-progress game", () => {
+// Game-In-Progress Shows Its Current Score
+test("toMatchup Maps An In-Progress Game", () => {
     const matchup = toMatchup(espnEvent("in", "7", "10"))
     assert.equal(matchup.status, MatchupStatus.IN_PROGRESS)
     assert.equal(matchup.homeScore, 7)
     assert.equal(matchup.awayScore, 10)
 })
 
-// Scores are converted from strings, except before a game begins
-test("toScore converts scores and hides them before kickoff", () => {
+// Scores are Converted from Strings, Except Before a Game Begins
+test("toScore Converts Scores and Hides Them Before Kickoff", () => {
     assert.equal(toScore("24", MatchupStatus.FINAL), 24)
     assert.equal(toScore("0", MatchupStatus.IN_PROGRESS), 0)
     assert.equal(toScore("0", MatchupStatus.SCHEDULED), null)
+})
+
+test("fetchWeekOneStartDate Retrieves and Parses ESPN Week 1 Metadata", async () => {
+    const originalFetch = globalThis.fetch
+
+    globalThis.fetch = async (url) => {
+        assert.match(
+            url,
+            /seasons\/2026\/types\/2\/weeks\/1$/
+        )
+
+        return {
+            ok: true,
+            json: async () => ({
+                startDate: "2026-09-06T07:00:00Z"
+            })
+        }
+    }
+
+    try {
+        const startDate = await fetchWeekOneStartDate(2026)
+
+        assert.equal(
+            startDate.toISOString(),
+            "2026-09-06T07:00:00.000Z"
+        )
+    } finally {
+        globalThis.fetch = originalFetch
+    }
 })
