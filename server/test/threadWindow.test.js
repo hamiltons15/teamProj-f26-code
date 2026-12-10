@@ -46,12 +46,12 @@ test("Thread Remains Closed After Its Closing Timestamp", () => {
     )
 })
 
-test("Missing Timestamps Fail Closed", () => {
+test("Missing Timestamps Halts and Blocks Access/Requests", () => {
     assert.equal(isThreadOpen({ threadOpensAt: opensAt }), false)
     assert.equal(isThreadOpen({ threadClosesAt: closesAt }), false)
 })
 
-test("Invalid Timestamps Fail Closed", () => {
+test("Invalid Timestamps Halts and Blocks Access/Requests", () => {
     assert.equal(
         isThreadOpen({
             threadOpensAt: "invalid",
@@ -61,7 +61,31 @@ test("Invalid Timestamps Fail Closed", () => {
     )
 })
 
-test("Reversed Timestamps Fail Closed", () => {
+test("Null Opening Timestamp Halts and Blocks Access/Requests with Future Closing Timestamp", () => {
+    const matchup = {
+        threadOpensAt : null,
+        threadClosesAt : new Date("2026-12-10T00:00:00Z")
+    }
+
+    assert.equal(
+        isThreadOpen(matchup, new Date("2026-12-09T23:00:00Z")),
+        false
+    )
+})
+
+test("Null Closing Timestamp Halts and Blocks Access/Requests with Valid Opening Timestamp", () => {
+    const matchup = {
+        threadOpensAt : new Date("2026-12-09T00:00:00Z"),
+        threadClosesAt : null
+    }
+
+    assert.equal(
+        isThreadOpen(matchup, new Date("2026-12-09T23:00:00Z")),
+        false
+    )
+})
+
+test("Reversed Timestamps Halts and Blocks Access/Requests", () => {
     assert.equal(
         isThreadOpen({
             threadOpensAt: closesAt,

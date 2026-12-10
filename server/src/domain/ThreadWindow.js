@@ -2,6 +2,12 @@ export function isThreadOpen(matchup, now = new Date())
 {
     if(!matchup) return false
 
+    // Missing Timestamps Must Halt and Block Access/Requests Before Date Conversion.
+    if(matchup.threadOpensAt == null || matchup.threadClosesAt == null)
+    {
+        return false
+    }
+
     const opensAt = new Date(matchup.threadOpensAt)
     const closesAt = new Date(matchup.threadClosesAt)
     const currentTime = new Date(now)
