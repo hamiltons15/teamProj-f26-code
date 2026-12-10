@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { randomBytes } from "node:crypto"
 import mongoose from "mongoose"
+import jwt from "jsonwebtoken"
 import { io } from "socket.io-client"
 import { once } from "node:events"
 import { setTimeout as delay } from "node:timers/promises"
@@ -247,6 +248,37 @@ test("Messages Integration", async (t) => {
             socket.connect()
             await rejected
             assert.equal(socket.connected, false)
+            socket.disconnect()
+        }
+    })
+
+    await t.test("Disconnects Authenticated Sockets When Their Token Expires", async () => {
+        const shortToken = jwt.sign({ sub : account.user.id }, process.env.JWT_SECRET, {
+            algorithm : "HS256",
+            issuer : "ball-knowledge-bulletin-api",
+            audience : "ball-knowledge-bulletin-client",
+            expiresIn : 3
+        })
+        const socket = await connectedSocket(shortToken)
+        try
+        {
+            const disconnected = once(socket, "disconnect", { signal : AbortSignal.timeout(6000) })
+            const joined = await socket.timeout(2000).emitWithAck("matchup:join", openMatchup._id.toString())
+            assert.ok(joined.success)
+            assert.equal(socket.connected, true)
+            const [reason] = await disconnected
+            assert.equal(reason, "io server disconnect")
+            assert.equal(socket.connected, false)
+
+            const rejectedSocket = connectSocket(shortToken)
+            const rejected = once(rejectedSocket, "connect_error", { signal : AbortSignal.timeout(5000) })
+            rejectedSocket.connect()
+            await rejected
+            assert.equal(rejectedSocket.connected, false)
+            rejectedSocket.disconnect()
+        }
+        finally
+        {
             socket.disconnect()
         }
     })
