@@ -1,4 +1,7 @@
 import { useState } from "react";
+import stadiumImage from "../assets/stadium.png";
+import "./Login.css";
+
 
 export default function Register({ onRegister }) {
   // Store the user's input
@@ -75,62 +78,71 @@ export default function Register({ onRegister }) {
 
   return (
     <section className="login-page">
-      <h2>Create Account</h2>
-
-      <form onSubmit={handleSubmit}>
-        <label htmlFor="register-username">Username</label>
-        <input
-          id="register-username"
-          aria-describedby="username-requirements"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          autoComplete="username"
-          required
+      <div className="login-hero">
+        <img
+          src={stadiumImage}
+          alt="Football stadium"
+          className="login-stadium-image"
         />
+      </div>
+      <div className="login-card" register-card>
+        <h2>Create Account</h2>
 
-        {/* Display the username requirements */}
-        <small id="username-requirements">
-          3 to 30 characters. Letters, numbers, and underscores only.
-          Usernames must be unique and are stored in lowercase.
-        </small>
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="register-username">Username</label>
+          <input
+            id="register-username"
+            aria-describedby="username-requirements"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
+            required
+          />
 
-        <label htmlFor="register-password">Password</label>
-        <input
-          id="register-password"
-          aria-describedby="password-requirements"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
-          required
-        />
+          {/* Display the username requirements */}
+          <small id="username-requirements">
+            3 to 30 characters. Letters, numbers, and underscores only.
+            Usernames must be unique and are stored in lowercase.
+          </small>
 
-        {/* Display the password requirements */}
-        <small id="password-requirements">
-          At least 8 characters and no more than 72 UTF-8 bytes.
-        </small>
+          <label htmlFor="register-password">Password</label>
+          <input
+            id="register-password"
+            aria-describedby="password-requirements"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            required
+          />
 
-        <label htmlFor="confirm-password">Confirm Password</label>
-        <input
-          id="confirm-password"
-          aria-describedby="confirm-password-requirements"
-          type="password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          autoComplete="new-password"
-          required
-        />
+          {/* Display the password requirements */}
+          <small id="password-requirements">
+            At least 8 characters.
+          </small>
 
-        <small id="confirm-password-requirements">
-          Must match your password exactly.
-        </small>
+          <label htmlFor="confirm-password">Confirm Password</label>
+          <input
+            id="confirm-password"
+            aria-describedby="confirm-password-requirements"
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            autoComplete="new-password"
+            required
+          />
 
-        <button type="submit" disabled={loading}>
-          {loading ? "Creating account..." : "Register"}
-        </button>
-      </form>
+          <small id="confirm-password-requirements">
+            Must match your password exactly.
+          </small>
 
-      {error && <p role="alert">{error}</p>}
+          <button type="submit" disabled={loading}>
+            {loading ? "Creating account..." : "Register"}
+          </button>
+        </form>
+
+        {error && <p role="alert">{error}</p>}
+      </div>
     </section>
   );
 }
