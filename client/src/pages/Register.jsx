@@ -85,7 +85,7 @@ export default function Register({ onRegister }) {
           className="login-stadium-image"
         />
       </div>
-      <div className="login-card" register-card>
+      <div className="login-card register-card">
         <h2>Create Account</h2>
 
         <form onSubmit={handleSubmit}>
