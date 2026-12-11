@@ -22,7 +22,7 @@ if(!MONGODB_URI)
 const running = await startServer(
     { 
         port,
-        host : HOST, 
+        host : HOST,
         mongoUri : MONGODB_URI
     }
 )
