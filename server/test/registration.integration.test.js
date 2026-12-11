@@ -56,6 +56,12 @@ test("registration integration", async (t) => {
         assert.deepEqual(await response.json(), { status : "ok", db : "connected" })
     })
 
+    await t.test("readiness reports connected database", async () => {
+        const response = await fetch(base + "/api/ready")
+        assert.equal(response.status, HttpStatus.OK)
+        assert.deepEqual(await response.json(), { status : "ready" })
+    })
+
     await t.test("registers normalized username, stores hash and issues JWT", async () => {
         const password = "ExamplePassword123"
         const response = await register({ username : " Alice_1 ", password })
@@ -131,6 +137,9 @@ test("registration integration", async (t) => {
     // Disconnect MongoDB to make sure the endpoint returns a 503 error
     await t.test("rejects registration when database is disconnected", async () => {
         await mongoose.disconnect()
+        const readiness = await fetch(base + "/api/ready")
+        assert.equal(readiness.status, HttpStatus.SERVICE_UNAVAILABLE)
+        assert.deepEqual(await readiness.json(), { status : "unavailable" })
         const response = await register({ username : "offline_user", password : "ExamplePassword123" })
         assert.equal(response.status, HttpStatus.SERVICE_UNAVAILABLE)
         assert.deepEqual(await response.json(), { error : "Database unavailable." })

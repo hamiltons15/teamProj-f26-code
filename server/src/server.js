@@ -5,7 +5,7 @@ import { User } from "./models/User.js"
 import { getJwtSecret } from "./services/token.js"
 import { attachSocket } from "./realtime/socket.js"
 
-export async function startServer({port, mongoUri})
+export async function startServer({port, mongoUri, host = "127.0.0.1"})
 {
     // Make sure the JWT secret is valid before connecting to MongoDB
     getJwtSecret()
@@ -23,7 +23,7 @@ export async function startServer({port, mongoUri})
         await new Promise((resolve, reject) => {
             // Handle errors that occur when starting the server
             httpServer.once("error", reject)
-            httpServer.listen(port, resolve)
+            httpServer.listen(port, host, resolve)
         })
 
         return{

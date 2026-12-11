@@ -1,6 +1,8 @@
 import express from "express"
 import cors from "cors"
 import mongoose from "mongoose"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import teamsRouter from "./routes/teams.js"
 import matchupsRouter from "./routes/matchups.js"
 import messagesRouter from "./routes/messages.js"
@@ -28,6 +30,25 @@ export function createApp(){
             : "disconnected"
         response.json({ status : "ok", db})
     })
+
+    app.get("/api/ready", (request, response) => {
+        const ready = mongoose.connection.readyState === mongoose.ConnectionStates.connected
+        response.status(ready ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
+            .json({ status : ready ? "ready" : "unavailable" })
+    })
+
+    // Keep unknown API requests separate from the production frontend
+    if(process.env.NODE_ENV === "production")
+    {
+        const distDir = join(dirname(fileURLToPath(import.meta.url)), "../../client/dist")
+        app.use("/api", (request, response) => {
+            response.status(HttpStatus.NOT_FOUND).json({ error : "Not found." })
+        })
+        app.use(express.static(distDir, { index : false }))
+        app.get("/", (request, response) => {
+            response.sendFile(join(distDir, "index.html"))
+        })
+    }
 
     // Return an error if the JSON body is invalid or too large
     app.use((error, request, response, next) => {
