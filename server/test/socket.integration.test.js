@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { randomBytes } from "node:crypto"
+import { once } from "node:events"
 import mongoose from "mongoose"
 import { io as connect } from "socket.io-client"
 import { startServer } from "../src/server.js"
@@ -12,11 +13,11 @@ import { League } from "../src/domain/League.js"
 import { MatchupStatus } from "../src/domain/MatchupStatus.js"
 import { HttpStatus } from "../src/http/status.js"
 
-test("Socket.IO Integration", async (t) => {
+test("Socket.IO Integration", { timeout : 20000 }, async (t) => {
     process.env.JWT_SECRET = randomBytes(32).toString("hex")
 
     const database = "bkb_socket_test" + Date.now() + "_" + randomBytes(4).toString("hex")
-    const mongoUri = "mongodb://127.0.0.1:27017/"
+    const mongoUri = "mongodb://127.0.0.1:27017/" + database
     const sockets = []
     let running
 
@@ -93,7 +94,8 @@ test("Socket.IO Integration", async (t) => {
             auth : { token },
             transports : ["websocket"],
             reconnection : false,
-            forceNew : true
+            forceNew : true,
+            timeout : 3000
         })
         sockets.push(socket)
         socket.once("connect", () => resolve(socket))
@@ -101,9 +103,7 @@ test("Socket.IO Integration", async (t) => {
     })
 
     // Joining a Matchup Room; Resolves With the Server's Acknowledgement
-    const join = (socket, matchupId) => new Promise((resolve) => {
-        socket.emit("matchup:join", matchupId, resolve)
-    })
+    const join = (socket, matchupId) => socket.timeout(3000).emitWithAck("matchup:join", matchupId)
 
     await t.test("Rejects Connection Without a Token", async () => {
         await assert.rejects(openSocket(undefined), /Authentication Required/)
@@ -136,9 +136,7 @@ test("Socket.IO Integration", async (t) => {
         assert.equal((await join(receiverSocket, matchup._id.toString())).success, true)
 
         // Listening Before Posting so the Broadcast Is Not Missed
-        const received = new Promise((resolve) => {
-            receiverSocket.once("matchup:message", resolve)
-        })
+        const received = once(receiverSocket, "matchup:message", { signal : AbortSignal.timeout(5000) })
 
         const response = await fetch(base + "/api/matchups/" + matchup._id + "/messages", {
             method : "POST",
@@ -151,7 +149,7 @@ test("Socket.IO Integration", async (t) => {
 
         assert.equal(response.status, HttpStatus.CREATED)
 
-        const { message } = await received
+        const [{ message }] = await received
         assert.equal(message.body, "Live Message")
         assert.equal(message.user.username, "socket_sender")
     })

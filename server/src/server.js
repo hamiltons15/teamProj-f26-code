@@ -15,8 +15,10 @@ export async function startServer({port, mongoUri})
     {
         // Make sure the unique username index is created before accepting requests
         await User.init()
-        const httpServer = http.createServer(createApp())
+        const app = createApp()
+        const httpServer = http.createServer(app)
         const io = attachSocket(httpServer)
+        app.locals.io = io
 
         await new Promise((resolve, reject) => {
             // Handle errors that occur when starting the server

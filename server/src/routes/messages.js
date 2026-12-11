@@ -3,17 +3,21 @@ import mongoose from "mongoose"
 import { Matchup } from "../models/Matchup.js"
 import { Thread } from "../models/Thread.js"
 import { Message } from "../models/Message.js"
+import { User } from "../models/User.js"
 import { HttpStatus } from "../http/status.js"
 import { requireAuth } from "../middleware/auth.js"
 import { requireDatabase } from "../middleware/requireDatabase.js"
 import { isThreadOpen } from "../domain/ThreadWindow.js"
-import { getThreadMessages } from "../services/messages.js"
-import { getIo } from "../realtime/socket.js"
+import { getThreadMessages, MESSAGE_USER_FIELDS } from "../services/messages.js"
 
 const router = Router({ mergeParams : true })
 
 // All Message Operations Require an Available Database and Authenticated User
-router.use(requireDatabase, requireAuth)
+router.use(requireDatabase, requireAuth, async (request, response, next) => {
+    if(!await User.exists({ _id : request.userId }))
+        return response.status(HttpStatus.UNAUTHORIZED).json({ error : "Invalid authentication token." })
+    next()
+})
 
 // Finding Matchup and Its Associated Thread
 async function findThread(request, response)
@@ -98,16 +102,19 @@ router.post("/", async (request, response) => {
         body
     })
 
-    await message.populate("user", "username")
+    await message.populate(MESSAGE_USER_FIELDS)
 
-    // display the new message to everyone viewing this matchup's thread
+    // Broadcast only after persistence; a delivery failure must not undo the save.
     try
     {
-        getIo()?.to(`matchup:${result.matchup._id}`).emit("matchup:message", { message })
+        request.app.locals.io?.to(`matchup:${result.matchup._id}`).emit("matchup:message", {
+            matchupId : result.matchup._id.toString(),
+            message : message.toJSON()
+        })
     }
     catch(error)
     {
-        console.error("Message Broadcast Failed:", error)
+        console.error("Message broadcast failed:", error.message)
     }
 
     response.status(HttpStatus.CREATED).json({ message })
