@@ -3,6 +3,7 @@ import http from "node:http"
 import { createApp } from "./app.js"
 import { User } from "./models/User.js"
 import { getJwtSecret } from "./services/token.js"
+import { attachSocket } from "./realtime/socket.js"
 
 export async function startServer({port, mongoUri})
 {
@@ -14,7 +15,10 @@ export async function startServer({port, mongoUri})
     {
         // Make sure the unique username index is created before accepting requests
         await User.init()
-        const httpServer = http.createServer(createApp())
+        const app = createApp()
+        const httpServer = http.createServer(app)
+        const io = attachSocket(httpServer)
+        app.locals.io = io
 
         await new Promise((resolve, reject) => {
             // Handle errors that occur when starting the server
@@ -26,7 +30,7 @@ export async function startServer({port, mongoUri})
             port : httpServer.address().port,
             async close()
             {
-                await new Promise(resolve => httpServer.close(resolve))
+                await new Promise(resolve => io.close(resolve))
                 await mongoose.disconnect()
             }
         }
