@@ -5,7 +5,7 @@ import { subscribe } from "../realtime/scoreStream.js"
 import { requireDatabase } from "../middleware/requireDatabase.js"
 import { getCurrentWeek } from "../services/matchups.js"
 
-const MATCHUP_FIELDS = { externalId: 1, season: 1, week: 1, startTime: 1, homeTeam: 1, awayTeam: 1, homeScore: 1, awayScore: 1, status: 1 }
+const MATCHUP_FIELDS = { _id: 1, externalId: 1, season: 1, week: 1, startTime: 1, homeTeam: 1, awayTeam: 1, homeScore: 1, awayScore: 1, status: 1, threadOpensAt: 1, threadClosesAt: 1 }
 const TEAM_FIELDS = "-_id externalId name"
 
 const router = Router()
