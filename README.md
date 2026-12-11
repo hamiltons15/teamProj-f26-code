@@ -83,10 +83,10 @@ The generated client files are in `client/dist/`. Use the launch instructions in
 
 ### (6) - Known Limitations
 
-- The MVP supports NFL regular-season matchups only.
+- The MVP supports NFL regular season matchups only.
 - Malformed ESPN records may interrupt synchronization.
-- The dashboard provides weekly matchup listings and favorite-team prioritization, but no dedicated individual team schedule retrieval interface.
-- Matchup navigation uses React state rather than identifier-based URLs.
+- The dashboard provides weekly matchup listings and favorite team prioritization, but no dedicated individual team schedule retrieval interface.
+- Matchup navigation uses React state rather than identifier based URLs.
 - Frontend notification of unavailable or outdated ESPN data has not been verified end to end.
 - Fixed weekly discussion windows may close before a delayed game finishes.
 - Advanced message priority is an optional feature that was deferred.
