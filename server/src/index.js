@@ -4,7 +4,14 @@ import { startSportsSync } from "./services/sportsSync.js"
 const DEFAULT_PORT = 3001
 const FAILURE_EXIT_CODE = 1
 
-const { PORT = DEFAULT_PORT, MONGODB_URI } = process.env
+const { PORT = DEFAULT_PORT, HOST = "127.0.0.1", MONGODB_URI } = process.env
+const port = Number(PORT)
+
+if(!Number.isInteger(port) || port < 1 || port > 65535)
+{
+    console.error("Invalid PORT.")
+    process.exit(FAILURE_EXIT_CODE)
+}
 
 if(!MONGODB_URI)
 {
@@ -14,7 +21,8 @@ if(!MONGODB_URI)
 
 const running = await startServer(
     { 
-        port : PORT, 
+        port,
+        host : HOST, 
         mongoUri : MONGODB_URI
     }
 )
